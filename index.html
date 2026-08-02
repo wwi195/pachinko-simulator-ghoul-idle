@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>パチンコシミュレーター（放置ver）</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+
+    <div id="title-bar">パチンコ　e東京喰種 放置ver</div>
+
+    <div id="header">
+      <div class="hrow hrow1">
+        <div class="money-block">
+          <span class="money-label">所持金</span>
+          <span class="money-value gold" id="money-value">100,000</span>
+          <span class="money-unit">円</span>
+        </div>
+        <div class="time-block">
+          <span class="time-label">経過</span>
+          <span class="time-value" id="elapsed-value">00:00</span>
+        </div>
+        <div class="spins-block">
+          <span class="spins-label">累計</span>
+          <span class="spins-value" id="total-spins-value">0</span>
+          <span class="spins-unit">回転</span>
+        </div>
+      </div>
+
+      <div class="hrow hrow2" id="rush-row" hidden>
+        <div id="mode-badge" class="rush">RUSH中</div>
+        <div class="esup-block">
+          <div class="esup-label">ST残り</div>
+          <div class="esup-value" id="st-remaining-value">－</div>
+        </div>
+        <div class="esup-block">
+          <div class="esup-label">連チャン</div>
+          <div class="esup-value" id="chain-count-value">0</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="main-screen">
+      <div class="idle-hint">回転が自動で進行しています…</div>
+    </div>
+
+    <div id="controls">
+      <div class="speed-btns">
+        <button type="button" class="speed-btn" data-speed="low">低速</button>
+        <button type="button" class="speed-btn" data-speed="mid">中速</button>
+        <button type="button" class="speed-btn" data-speed="high">高速</button>
+      </div>
+
+      <div class="rate-select-block">
+        <span class="ctrl-label">回転効率</span>
+        <select id="rate-select"></select>
+        <span id="hidden-rate-label" hidden>？？？回転／千円</span>
+        <label class="hide-rate-label">
+          <input type="checkbox" id="hide-rate-checkbox">
+          回転数を非表示にする
+        </label>
+        <a href="#" id="reveal-answer-link" hidden>答えを見る</a>
+        <div id="reveal-answer-buttons" hidden></div>
+        <span id="reveal-answer-result" hidden></span>
+      </div>
+
+      <div class="confidence-select-block">
+        <span class="ctrl-label">先バレ信頼度</span>
+        <select id="confidence-select"></select>
+      </div>
+
+      <button type="button" id="end-btn">終了する</button>
+    </div>
+
+    <div id="log-area">
+      <div id="log-title">履歴</div>
+      <div id="log-list"></div>
+    </div>
+
+  </div>
+
+  <div id="overlay" hidden>
+    <div id="overlay-box"></div>
+  </div>
+
+  <script src="logic.js"></script>
+  <script src="idle-engine.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
