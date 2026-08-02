@@ -364,3 +364,230 @@ function enterRush() {
   game.rush = createRushState();
   render();
 }
+
+// ---- RUSH演出テンプレート ----
+
+function rushHitPopupHtml(isBig, chainCount) {
+  const label = isBig ? '6000個' : '3000個';
+  const balls = isBig ? 5600 : 2800;
+  return `
+    <div class="screen">
+      <img src="画像/RUSH中　追加ボーナス演出.png" class="enzoku-img" alt="RUSHボーナス演出">
+      <div class="add-rush-title">${label}！</div>
+      <div class="chain-label">＋${balls}球 (${chainCount}連)</div>
+    </div>
+  `;
+}
+
+function rushResultPopupHtml(chainCount) {
+  return `
+    <div class="screen">
+      <div class="rush-result-title">RUSH終了</div>
+      <div class="rush-result-box">
+        <div class="result-row highlight">
+          <span class="rr-label">連チャン数</span>
+          <span class="rr-val gold">${chainCount}連</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ---- RUSH中フロー ----
+// 連チャン数は logic.js の rushState.chainCount（applyRushSpinが大当たりのたびに
+// 自動加算する）をそのまま使う。script.js側では二重管理しない。
+
+function runRushSpinIdle() {
+  game.totalSpins++;
+  const { rushState, outcome } = applyRushSpin(game.rush);
+  game.rush = rushState;
+  render();
+
+  if (outcome === 'miss') {
+    scheduleNextSpin();
+    return;
+  }
+
+  if (outcome === 'st_end') {
+    finishRush();
+    return;
+  }
+
+  const isBig = outcome === 'hit_big';
+  const balls = isBig ? 5600 : 2800;
+  game.money += ballsToYen(balls);
+  game.hits.rushHit++;
+  render();
+  addLog(`${isBig ? '6000個' : '3000個'}！ ＋${balls}球 (${game.rush.chainCount}連)`, 'rush');
+  showOverlay(rushHitPopupHtml(isBig, game.rush.chainCount));
+  pauseTimeout(EFFECT_DURATIONS_MS.rushHit, () => {
+    hideOverlay();
+    scheduleNextSpin();
+  });
+}
+
+function finishRush() {
+  const finalChain = game.rush.chainCount;
+  addLog(`RUSH終了（${finalChain}連）`, 'rush');
+  showOverlay(rushResultPopupHtml(finalChain));
+  pauseTimeout(EFFECT_DURATIONS_MS.rushResult, () => {
+    hideOverlay();
+    game.mode = 'normal';
+    game.rush = null;
+    render();
+    scheduleNextSpin();
+  });
+}
+
+// ---- 所持金0円フロー ----
+
+function zeroMoneyPopupHtml() {
+  return `
+    <div class="screen">
+      <div class="result-main lose">所持金がなくなりました</div>
+      <button type="button" class="btn-action" id="continue-btn">継続する</button>
+      <button type="button" class="btn-sub" id="end-from-zero-btn">終了する</button>
+    </div>
+  `;
+}
+
+function atmWaitPopupHtml() {
+  return `
+    <div class="screen">
+      <div class="result-main charge">ATMへ向かっています…</div>
+    </div>
+  `;
+}
+
+function showZeroMoneyPopup() {
+  game.paused = true;
+  showOverlay(zeroMoneyPopupHtml());
+  document.getElementById('continue-btn').addEventListener('click', handleContinueAfterZero);
+  document.getElementById('end-from-zero-btn').addEventListener('click', handleEndAfterZero);
+}
+
+function handleContinueAfterZero() {
+  showOverlay(atmWaitPopupHtml());
+  setControlsDisabled(true);
+  game.pendingTimeoutId = setTimeout(() => {
+    game.money += ATM_REFILL_YEN;
+    game.atmRefillCount++;
+    addLog(`ATM補充 ＋${ATM_REFILL_YEN.toLocaleString()}円`, 'add');
+    game.paused = false;
+    setControlsDisabled(false);
+    hideOverlay();
+    render();
+    scheduleNextSpin();
+  }, ATM_WAIT_MS);
+}
+
+function handleEndAfterZero() {
+  endGame();
+}
+
+// ---- 終了フロー ----
+
+function finalResultPopupHtml(result) {
+  const hiddenLine = game.hideRate
+    ? `<div class="result-row">
+         <span class="rr-label">回転効率(非表示モード)</span>
+         <span class="rr-val">${game.hiddenActualRate}回転／千円${
+           game.hiddenGuessResult === null
+             ? '（未回答）'
+             : game.hiddenGuessResult.correct
+               ? '（予想的中）'
+               : '（予想はずれ）'
+         }</span>
+       </div>`
+    : '';
+  return `
+    <div class="screen">
+      <div class="rush-result-title">結果</div>
+      <div class="rush-result-box">
+        <div class="result-row highlight">
+          <span class="rr-label">最終所持金</span>
+          <span class="rr-val gold">${Math.round(game.money).toLocaleString()}円</span>
+        </div>
+        <div class="result-row">
+          <span class="rr-label">収支</span>
+          <span class="rr-val">${result.profit >= 0 ? '+' : ''}${result.profit.toLocaleString()}円</span>
+        </div>
+        <div class="result-row">
+          <span class="rr-label">プレイ時間</span>
+          <span class="rr-val">${formatElapsed(Date.now() - game.startTime)}</span>
+        </div>
+        <div class="result-row">
+          <span class="rr-label">総回転数</span>
+          <span class="rr-val">${game.totalSpins.toLocaleString()}回</span>
+        </div>
+        <hr class="result-hr">
+        <div class="result-row">
+          <span class="rr-label">図柄揃い</span>
+          <span class="rr-val">${game.hits.zugar}回</span>
+        </div>
+        <div class="result-row">
+          <span class="rr-label">チャージ</span>
+          <span class="rr-val">${game.hits.charge}回</span>
+        </div>
+        <div class="result-row">
+          <span class="rr-label">RUSH中大当たり</span>
+          <span class="rr-val">${game.hits.rushHit}回</span>
+        </div>
+        ${hiddenLine}
+      </div>
+    </div>
+  `;
+}
+
+function endGame() {
+  if (game.ended) return;
+  game.ended = true;
+  game.paused = true;
+  clearInterval(game.elapsedTimerId);
+  if (game.pendingTimeoutId) clearTimeout(game.pendingTimeoutId);
+  setControlsDisabled(true);
+  const result = calcFinalResult({ finalMoney: game.money, atmRefillCount: game.atmRefillCount });
+  showOverlay(finalResultPopupHtml(result));
+}
+
+// ---- 答えを見る ----
+
+function showRevealAnswerButtons() {
+  revealAnswerLinkEl.hidden = true;
+  revealAnswerButtonsEl.hidden = false;
+  revealAnswerButtonsEl.innerHTML = IDLE_SPIN_RATE_OPTIONS.map(
+    (rate) => `<button type="button" class="btn-guess" data-guess="${rate}">${rate}回転</button>`
+  ).join('');
+  revealAnswerButtonsEl.querySelectorAll('.btn-guess').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const guess = Number(btn.dataset.guess);
+      const judged = judgeGuess(game.hiddenActualRate, guess);
+      game.hiddenGuessResult = judged;
+      game.hiddenRevealed = true;
+      revealAnswerButtonsEl.hidden = true;
+      revealAnswerResultEl.hidden = false;
+      revealAnswerResultEl.textContent = judged.correct
+        ? '正解！'
+        : `不正解…正解は${judged.actualRate}回転でした`;
+      renderRateDisplay();
+    });
+  });
+}
+
+// ---- 初期化 ----
+
+function initGame() {
+  game.hiddenActualRate = pickHiddenRate(IDLE_SPIN_RATE_OPTIONS, Math.random);
+  game.startTime = Date.now();
+  game.elapsedTimerId = setInterval(renderElapsed, 1000);
+  render();
+  renderElapsed();
+  scheduleNextSpin();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  cacheDomRefs();
+  populateSelects();
+  bindEvents();
+  initGame();
+});
