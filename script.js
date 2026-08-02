@@ -200,3 +200,167 @@ function runSpin() {
     runNormalSpinIdle();
   }
 }
+
+// ---- 演出テンプレート ----
+
+function enzokuPopupHtml() {
+  return `
+    <div class="screen">
+      <div class="enzoku-label">先バレ発生！</div>
+      <img src="画像/グール先バレ.webp" class="enzoku-img" alt="先バレ演出">
+    </div>
+  `;
+}
+
+function resultPopupHtml(text, cls) {
+  return `
+    <div class="screen">
+      <div class="result-main ${cls}">${text}</div>
+    </div>
+  `;
+}
+
+function payoutPopupHtml(title, amountText) {
+  return `
+    <div class="screen">
+      <div class="result-main win">${title}</div>
+      <div class="result-balls">${amountText}</div>
+    </div>
+  `;
+}
+
+function ltChallengePopupHtml() {
+  return `
+    <div class="screen">
+      <div class="result-main charge">LTチャレンジ中…</div>
+    </div>
+  `;
+}
+
+function chargePopupHtml() {
+  return `
+    <div class="screen">
+      <div class="result-main charge">喰種CHARGE！</div>
+      <div class="result-balls">＋280球(1,120円)</div>
+    </div>
+  `;
+}
+
+function chargeLtAnnouncePopupHtml() {
+  return `
+    <div class="screen">
+      <div class="rush-announce">LT当選！</div>
+    </div>
+  `;
+}
+
+// ---- 通常時フロー ----
+
+function runNormalSpinIdle() {
+  game.totalSpins++;
+  lockRateControlsIfNeeded();
+
+  const rate = activeSpinRate();
+  const costBalls = rollSpinCostBalls(rate, Math.random);
+  const costYen = ballsToYen(costBalls);
+  game.money -= costYen;
+  if (game.money <= 0) {
+    game.money = 0;
+  }
+  render();
+
+  if (game.money <= 0) {
+    showZeroMoneyPopup();
+    return;
+  }
+
+  const result = spinNormal(game.confidence);
+
+  if (result === 'miss') {
+    scheduleNextSpin();
+    return;
+  }
+
+  if (result === 'zugar' || result === 'false_enzoku') {
+    handleEnzokuFlow(result);
+    return;
+  }
+
+  handleChargeFlow();
+}
+
+function handleEnzokuFlow(result) {
+  showOverlay(enzokuPopupHtml());
+  addLog('先バレ発生！');
+  pauseTimeout(EFFECT_DURATIONS_MS.enzoku, () => {
+    if (result === 'false_enzoku') {
+      showOverlay(resultPopupHtml('はずれ', 'lose'));
+      addLog('はずれ');
+      pauseTimeout(EFFECT_DURATIONS_MS.enzokuJudge, () => {
+        hideOverlay();
+        scheduleNextSpin();
+      });
+      return;
+    }
+    showOverlay(resultPopupHtml('図柄ぞろい！', 'win'));
+    addLog('図柄ぞろい！', 'win');
+    pauseTimeout(EFFECT_DURATIONS_MS.enzokuJudge, () => {
+      awardZugarPayout();
+    });
+  });
+}
+
+function awardZugarPayout() {
+  game.money += ballsToYen(1400);
+  game.hits.zugar++;
+  addLog('1500大当たり ＋1400球(5,600円)', 'win');
+  showOverlay(payoutPopupHtml('1500大当たり', '+5,600円'));
+  render();
+  pauseTimeout(EFFECT_DURATIONS_MS.zugarWin, () => {
+    runZugarLtChallenge();
+  });
+}
+
+function runZugarLtChallenge() {
+  showOverlay(ltChallengePopupHtml());
+  const success = rollZugarLtChallenge();
+  pauseTimeout(EFFECT_DURATIONS_MS.ltChallenge, () => {
+    if (success) {
+      addLog('LTチャレンジ成功！ → RUSH突入', 'rush');
+      enterRush();
+    } else {
+      addLog('LTチャレンジ失敗 → 通常へ');
+    }
+    hideOverlay();
+    scheduleNextSpin();
+  });
+}
+
+function handleChargeFlow() {
+  game.money += ballsToYen(280);
+  game.hits.charge++;
+  render();
+  showOverlay(chargePopupHtml());
+  addLog('チャージ ＋280球(1,120円)', 'charge');
+  const ltWin = rollChargeLt();
+  pauseTimeout(EFFECT_DURATIONS_MS.charge, () => {
+    if (!ltWin) {
+      hideOverlay();
+      scheduleNextSpin();
+      return;
+    }
+    showOverlay(chargeLtAnnouncePopupHtml());
+    addLog('LT当選！', 'rush');
+    pauseTimeout(EFFECT_DURATIONS_MS.chargeLtAnnounce, () => {
+      enterRush();
+      hideOverlay();
+      scheduleNextSpin();
+    });
+  });
+}
+
+function enterRush() {
+  game.mode = 'rush';
+  game.rush = createRushState();
+  render();
+}
