@@ -584,6 +584,23 @@ body {
 }
 .speed-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
+#pause-btn {
+  padding: 10px 0;
+  border-radius: 10px;
+  background: #1a1a1a;
+  border: 1px solid #444;
+  font-size: 13px;
+  font-weight: bold;
+  color: #ccc;
+  cursor: pointer;
+}
+#pause-btn.active {
+  background: linear-gradient(135deg, #2266aa, #123355);
+  border-color: #66aaff;
+  color: #fff;
+}
+#pause-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
 .rate-select-block, .confidence-select-block {
   display: flex;
   align-items: center;

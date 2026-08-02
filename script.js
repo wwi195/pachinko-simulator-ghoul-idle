@@ -18,17 +18,20 @@ const game = {
   rush: null,
   hits: { zugar: 0, charge: 0, rushHit: 0 },
   atmRefillCount: 0,
+  started: false,
   paused: false,
+  userPaused: false,
+  pausedAt: null,
   ended: false,
   pendingTimeoutId: null,
   log: [],
 };
 
 let moneyValueEl, elapsedValueEl, totalSpinsValueEl, rushRowEl,
-    stRemainingValueEl, chainCountValueEl, speedBtnEls, rateSelectEl,
+    stRemainingValueEl, chainCountValueEl, speedBtnEls, pauseBtnEl, rateSelectEl,
     hideRateCheckboxEl, hiddenRateLabelEl, revealAnswerLinkEl,
     revealAnswerButtonsEl, revealAnswerResultEl, confidenceSelectEl,
-    endBtnEl, overlayEl, overlayBoxEl, logListEl;
+    endBtnEl, overlayEl, overlayBoxEl, logListEl, startBtnEl, idleHintEl;
 
 function cacheDomRefs() {
   moneyValueEl = document.getElementById('money-value');
@@ -38,6 +41,7 @@ function cacheDomRefs() {
   stRemainingValueEl = document.getElementById('st-remaining-value');
   chainCountValueEl = document.getElementById('chain-count-value');
   speedBtnEls = Array.from(document.querySelectorAll('.speed-btn'));
+  pauseBtnEl = document.getElementById('pause-btn');
   rateSelectEl = document.getElementById('rate-select');
   hideRateCheckboxEl = document.getElementById('hide-rate-checkbox');
   hiddenRateLabelEl = document.getElementById('hidden-rate-label');
@@ -49,6 +53,8 @@ function cacheDomRefs() {
   overlayEl = document.getElementById('overlay');
   overlayBoxEl = document.getElementById('overlay-box');
   logListEl = document.getElementById('log-list');
+  startBtnEl = document.getElementById('start-btn');
+  idleHintEl = document.getElementById('idle-hint');
 }
 
 function populateSelects() {
@@ -86,9 +92,21 @@ function bindEvents() {
     endGame();
   });
 
+  pauseBtnEl.addEventListener('click', () => {
+    if (game.userPaused) {
+      resumeGame();
+    } else {
+      pauseGame();
+    }
+  });
+
   revealAnswerLinkEl.addEventListener('click', (e) => {
     e.preventDefault();
     showRevealAnswerButtons();
+  });
+
+  startBtnEl.addEventListener('click', () => {
+    startGame();
   });
 }
 
@@ -171,6 +189,37 @@ function setControlsDisabled(disabled) {
   endBtnEl.disabled = disabled;
   confidenceSelectEl.disabled = disabled;
   revealAnswerLinkEl.disabled = disabled;
+  pauseBtnEl.disabled = disabled;
+}
+
+function updatePauseButton() {
+  pauseBtnEl.textContent = game.userPaused ? '再開する' : '一時停止';
+  pauseBtnEl.classList.toggle('active', game.userPaused);
+}
+
+function pauseGame() {
+  if (game.userPaused || game.paused || game.ended) return;
+  game.userPaused = true;
+  game.pausedAt = Date.now();
+  if (overlayEl.hidden && game.pendingTimeoutId) {
+    clearTimeout(game.pendingTimeoutId);
+    game.pendingTimeoutId = null;
+  }
+  clearInterval(game.elapsedTimerId);
+  updatePauseButton();
+}
+
+function resumeGame() {
+  if (!game.userPaused) return;
+  game.startTime += Date.now() - game.pausedAt;
+  game.pausedAt = null;
+  game.userPaused = false;
+  game.elapsedTimerId = setInterval(renderElapsed, 1000);
+  renderElapsed();
+  updatePauseButton();
+  if (overlayEl.hidden) {
+    scheduleNextSpin();
+  }
 }
 
 function showOverlay(html) {
@@ -188,7 +237,7 @@ function pauseTimeout(durationMs, callback) {
 }
 
 function scheduleNextSpin() {
-  if (game.paused || game.ended) return;
+  if (game.paused || game.userPaused || game.ended) return;
   const interval = SPEED_INTERVAL_MS[game.speed];
   game.pendingTimeoutId = setTimeout(runSpin, interval);
 }
@@ -461,6 +510,7 @@ function atmWaitPopupHtml() {
 
 function showZeroMoneyPopup() {
   game.paused = true;
+  pauseBtnEl.disabled = true;
   showOverlay(zeroMoneyPopupHtml());
   document.getElementById('continue-btn').addEventListener('click', handleContinueAfterZero);
   document.getElementById('end-from-zero-btn').addEventListener('click', handleEndAfterZero);
@@ -546,7 +596,7 @@ function endGame() {
   clearInterval(game.elapsedTimerId);
   if (game.pendingTimeoutId) clearTimeout(game.pendingTimeoutId);
   setControlsDisabled(true);
-  const result = calcFinalResult({ finalMoney: game.money, atmRefillCount: game.atmRefillCount });
+  const result = calcFinalResult({ finalMoney: Math.round(game.money), atmRefillCount: game.atmRefillCount });
   showOverlay(finalResultPopupHtml(result));
 }
 
@@ -578,9 +628,18 @@ function showRevealAnswerButtons() {
 
 function initGame() {
   game.hiddenActualRate = pickHiddenRate(IDLE_SPIN_RATE_OPTIONS, Math.random);
+  render();
+}
+
+function startGame() {
+  if (game.started) return;
+  game.started = true;
+  startBtnEl.hidden = true;
+  idleHintEl.hidden = false;
+  pauseBtnEl.disabled = false;
+  endBtnEl.disabled = false;
   game.startTime = Date.now();
   game.elapsedTimerId = setInterval(renderElapsed, 1000);
-  render();
   renderElapsed();
   scheduleNextSpin();
 }

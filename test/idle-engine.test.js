@@ -66,16 +66,16 @@ test('IDLE_SPIN_RATE_OPTIONS と DEFAULT_IDLE_SPIN_RATE は仕様通り', () => 
   assert.equal(DEFAULT_IDLE_SPIN_RATE, 17);
 });
 
-test('formatElapsed: 65000msは01:05', () => {
-  assert.equal(formatElapsed(65000), '01:05');
+test('formatElapsed: 65000msは65秒', () => {
+  assert.equal(formatElapsed(65000), '65秒');
 });
 
-test('formatElapsed: 5000msは00:05', () => {
-  assert.equal(formatElapsed(5000), '00:05');
+test('formatElapsed: 5000msは5秒', () => {
+  assert.equal(formatElapsed(5000), '5秒');
 });
 
-test('formatElapsed: 0msは00:00', () => {
-  assert.equal(formatElapsed(0), '00:00');
+test('formatElapsed: 0msは0秒', () => {
+  assert.equal(formatElapsed(0), '0秒');
 });
 
 test('calcFinalResult: ATM補充なしの収支は 最終所持金-初期値', () => {

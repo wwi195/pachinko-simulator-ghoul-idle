@@ -43,12 +43,11 @@ const ATM_WAIT_MS = 3000;
 const ATM_REFILL_YEN = 30000;
 const INITIAL_MONEY = 100000;
 
+// 暫定表示。実時間(壁時計)をそのまま秒数で表示している。
+// 後で「実践している時間」ベースの計測に調整する予定。
 function formatElapsed(ms) {
   const totalSeconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${pad(minutes)}:${pad(seconds)}`;
+  return `${totalSeconds}秒`;
 }
 
 function calcFinalResult({ finalMoney, atmRefillCount }) {

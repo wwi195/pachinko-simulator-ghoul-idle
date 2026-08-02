@@ -43,7 +43,8 @@
     </div>
 
     <div id="main-screen">
-      <div class="idle-hint">回転が自動で進行しています…</div>
+      <button type="button" class="btn-start" id="start-btn">スタート</button>
+      <div class="idle-hint" id="idle-hint" hidden>回転が自動で進行しています…</div>
     </div>
 
     <div id="controls">
@@ -52,6 +53,8 @@
         <button type="button" class="speed-btn" data-speed="mid">中速</button>
         <button type="button" class="speed-btn" data-speed="high">高速</button>
       </div>
+
+      <button type="button" id="pause-btn" disabled>一時停止</button>
 
       <div class="rate-select-block">
         <span class="ctrl-label">回転効率</span>
@@ -71,7 +74,7 @@
         <select id="confidence-select"></select>
       </div>
 
-      <button type="button" id="end-btn">終了する</button>
+      <button type="button" id="end-btn" disabled>終了する</button>
     </div>
 
     <div id="log-area">
