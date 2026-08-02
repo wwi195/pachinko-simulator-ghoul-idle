@@ -45,6 +45,10 @@
     <div id="main-screen">
       <button type="button" class="btn-start" id="start-btn">スタート</button>
       <div class="idle-hint" id="idle-hint" hidden>回転が自動で進行しています…</div>
+
+      <div id="overlay" hidden>
+        <div id="overlay-box"></div>
+      </div>
     </div>
 
     <div id="controls">
@@ -55,6 +59,11 @@
       </div>
 
       <button type="button" id="pause-btn" disabled>一時停止</button>
+
+      <label class="pause-on-effect-label">
+        <input type="checkbox" id="pause-on-effect-checkbox">
+        演出発生時に一時停止する
+      </label>
 
       <div class="rate-select-block">
         <span class="ctrl-label">回転効率</span>
@@ -82,10 +91,6 @@
       <div id="log-list"></div>
     </div>
 
-  </div>
-
-  <div id="overlay" hidden>
-    <div id="overlay-box"></div>
   </div>
 
   <script src="logic.js"></script>

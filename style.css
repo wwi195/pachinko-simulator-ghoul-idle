@@ -148,6 +148,7 @@ body {
 
 /* ========== メイン画面 ========== */
 #main-screen {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
@@ -623,6 +624,7 @@ body {
 .rate-select-block select:disabled { opacity: 0.6; }
 
 .hide-rate-label { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #888; }
+.pause-on-effect-label { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #888; }
 
 #hidden-rate-label { font-size: 13px; color: #888; letter-spacing: 2px; }
 
@@ -653,8 +655,10 @@ body {
 }
 #end-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
+/* #main-screen 内だけを覆う。控えを"見えているのに押せない"状態にしないため、
+   ヘッダーや操作ボタン（一時停止など）は隠さず常にクリックできるようにする */
 #overlay {
-  position: fixed;
+  position: absolute;
   inset: 0;
   background: rgba(0,0,0,0.75);
   display: flex;

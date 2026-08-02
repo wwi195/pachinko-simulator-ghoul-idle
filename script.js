@@ -3,7 +3,8 @@
 const game = {
   money: INITIAL_MONEY,
   lastRenderedMoney: null,
-  totalSpins: 0,
+  lifetimeSpins: 0,  // 通常時のみカウント。RUSH中のST消化は含まない。最終結果の「総回転数」に使用
+  currentSpins: 0,   // ボーナス間（チャージ含む）の回転数。ヘッダー表示に使用し、大当たり発生でリセット
   startTime: null,
   elapsedTimerId: null,
   speed: DEFAULT_SPEED,
@@ -22,6 +23,8 @@ const game = {
   paused: false,
   userPaused: false,
   pausedAt: null,
+  pauseOnEffect: false,
+  effectResumeAction: null,
   ended: false,
   pendingTimeoutId: null,
   log: [],
@@ -31,7 +34,8 @@ let moneyValueEl, elapsedValueEl, totalSpinsValueEl, rushRowEl,
     stRemainingValueEl, chainCountValueEl, speedBtnEls, pauseBtnEl, rateSelectEl,
     hideRateCheckboxEl, hiddenRateLabelEl, revealAnswerLinkEl,
     revealAnswerButtonsEl, revealAnswerResultEl, confidenceSelectEl,
-    endBtnEl, overlayEl, overlayBoxEl, logListEl, startBtnEl, idleHintEl;
+    endBtnEl, overlayEl, overlayBoxEl, logListEl, startBtnEl, idleHintEl,
+    pauseOnEffectCheckboxEl;
 
 function cacheDomRefs() {
   moneyValueEl = document.getElementById('money-value');
@@ -55,6 +59,7 @@ function cacheDomRefs() {
   logListEl = document.getElementById('log-list');
   startBtnEl = document.getElementById('start-btn');
   idleHintEl = document.getElementById('idle-hint');
+  pauseOnEffectCheckboxEl = document.getElementById('pause-on-effect-checkbox');
 }
 
 function populateSelects() {
@@ -98,6 +103,10 @@ function bindEvents() {
     } else {
       pauseGame();
     }
+  });
+
+  pauseOnEffectCheckboxEl.addEventListener('change', () => {
+    game.pauseOnEffect = pauseOnEffectCheckboxEl.checked;
   });
 
   revealAnswerLinkEl.addEventListener('click', (e) => {
@@ -152,7 +161,7 @@ function render() {
   }
   game.lastRenderedMoney = rounded;
   moneyValueEl.textContent = rounded.toLocaleString();
-  totalSpinsValueEl.textContent = game.totalSpins.toLocaleString();
+  totalSpinsValueEl.textContent = game.currentSpins.toLocaleString();
 
   rushRowEl.hidden = game.mode !== 'rush';
   if (game.mode === 'rush' && game.rush) {
@@ -174,7 +183,7 @@ function activeSpinRate() {
 }
 
 function lockRateControlsIfNeeded() {
-  if (!game.rateLocked && game.totalSpins >= 1) {
+  if (!game.rateLocked && game.lifetimeSpins >= 1) {
     game.rateLocked = true;
     rateSelectEl.disabled = true;
     hideRateCheckboxEl.disabled = true;
@@ -190,6 +199,7 @@ function setControlsDisabled(disabled) {
   confidenceSelectEl.disabled = disabled;
   revealAnswerLinkEl.disabled = disabled;
   pauseBtnEl.disabled = disabled;
+  pauseOnEffectCheckboxEl.disabled = disabled;
 }
 
 function updatePauseButton() {
@@ -217,9 +227,32 @@ function resumeGame() {
   game.elapsedTimerId = setInterval(renderElapsed, 1000);
   renderElapsed();
   updatePauseButton();
+
+  if (game.effectResumeAction) {
+    const action = game.effectResumeAction;
+    game.effectResumeAction = null;
+    action();
+    return;
+  }
+
   if (overlayEl.hidden) {
     scheduleNextSpin();
   }
+}
+
+// 演出の各ステップの後にどう進行するかを一箇所にまとめる。
+// 「演出発生時に一時停止する」がONなら手動再開待ちにし、OFFなら従来通り
+// 固定時間で自動的に次へ進む。
+function advanceAfterEffect(durationMs, next) {
+  if (game.pauseOnEffect) {
+    game.userPaused = true;
+    game.effectResumeAction = next;
+    game.pausedAt = Date.now();
+    clearInterval(game.elapsedTimerId);
+    updatePauseButton();
+    return;
+  }
+  pauseTimeout(durationMs, next);
 }
 
 function showOverlay(html) {
@@ -306,7 +339,8 @@ function chargeLtAnnouncePopupHtml() {
 // ---- 通常時フロー ----
 
 function runNormalSpinIdle() {
-  game.totalSpins++;
+  game.lifetimeSpins++;
+  game.currentSpins++;
   lockRateControlsIfNeeded();
 
   const rate = activeSpinRate();
@@ -341,11 +375,11 @@ function runNormalSpinIdle() {
 function handleEnzokuFlow(result) {
   showOverlay(enzokuPopupHtml());
   addLog('先バレ発生！');
-  pauseTimeout(EFFECT_DURATIONS_MS.enzoku, () => {
+  advanceAfterEffect(EFFECT_DURATIONS_MS.enzoku, () => {
     if (result === 'false_enzoku') {
       showOverlay(resultPopupHtml('はずれ', 'lose'));
       addLog('はずれ');
-      pauseTimeout(EFFECT_DURATIONS_MS.enzokuJudge, () => {
+      advanceAfterEffect(EFFECT_DURATIONS_MS.enzokuJudge, () => {
         hideOverlay();
         scheduleNextSpin();
       });
@@ -353,7 +387,7 @@ function handleEnzokuFlow(result) {
     }
     showOverlay(resultPopupHtml('図柄ぞろい！', 'win'));
     addLog('図柄ぞろい！', 'win');
-    pauseTimeout(EFFECT_DURATIONS_MS.enzokuJudge, () => {
+    advanceAfterEffect(EFFECT_DURATIONS_MS.enzokuJudge, () => {
       awardZugarPayout();
     });
   });
@@ -362,10 +396,11 @@ function handleEnzokuFlow(result) {
 function awardZugarPayout() {
   game.money += ballsToYen(1400);
   game.hits.zugar++;
+  game.currentSpins = 0;
   addLog('1500大当たり ＋1400球(5,600円)', 'win');
   showOverlay(payoutPopupHtml('1500大当たり', '+5,600円'));
   render();
-  pauseTimeout(EFFECT_DURATIONS_MS.zugarWin, () => {
+  advanceAfterEffect(EFFECT_DURATIONS_MS.zugarWin, () => {
     runZugarLtChallenge();
   });
 }
@@ -373,26 +408,32 @@ function awardZugarPayout() {
 function runZugarLtChallenge() {
   showOverlay(ltChallengePopupHtml());
   const success = rollZugarLtChallenge();
-  pauseTimeout(EFFECT_DURATIONS_MS.ltChallenge, () => {
+  advanceAfterEffect(EFFECT_DURATIONS_MS.ltChallenge, () => {
     if (success) {
       addLog('LTチャレンジ成功！ → RUSH突入', 'rush');
       enterRush();
-    } else {
-      addLog('LTチャレンジ失敗 → 通常へ');
+      hideOverlay();
+      scheduleNextSpin();
+      return;
     }
-    hideOverlay();
-    scheduleNextSpin();
+    addLog('LTチャレンジ失敗 → 通常へ');
+    showOverlay(resultPopupHtml('RUSH突入ならず', 'lose'));
+    advanceAfterEffect(EFFECT_DURATIONS_MS.ltChallenge, () => {
+      hideOverlay();
+      scheduleNextSpin();
+    });
   });
 }
 
 function handleChargeFlow() {
   game.money += ballsToYen(280);
   game.hits.charge++;
+  game.currentSpins = 0;
   render();
   showOverlay(chargePopupHtml());
   addLog('チャージ ＋280球(1,120円)', 'charge');
   const ltWin = rollChargeLt();
-  pauseTimeout(EFFECT_DURATIONS_MS.charge, () => {
+  advanceAfterEffect(EFFECT_DURATIONS_MS.charge, () => {
     if (!ltWin) {
       hideOverlay();
       scheduleNextSpin();
@@ -400,7 +441,7 @@ function handleChargeFlow() {
     }
     showOverlay(chargeLtAnnouncePopupHtml());
     addLog('LT当選！', 'rush');
-    pauseTimeout(EFFECT_DURATIONS_MS.chargeLtAnnounce, () => {
+    advanceAfterEffect(EFFECT_DURATIONS_MS.chargeLtAnnounce, () => {
       enterRush();
       hideOverlay();
       scheduleNextSpin();
@@ -447,7 +488,7 @@ function rushResultPopupHtml(chainCount) {
 // 自動加算する）をそのまま使う。script.js側では二重管理しない。
 
 function runRushSpinIdle() {
-  game.totalSpins++;
+  // RUSH中のST消化は累計回転数に含めない（仕様）
   const { rushState, outcome } = applyRushSpin(game.rush);
   game.rush = rushState;
   render();
@@ -469,7 +510,7 @@ function runRushSpinIdle() {
   render();
   addLog(`${isBig ? '6000個' : '3000個'}！ ＋${balls}球 (${game.rush.chainCount}連)`, 'rush');
   showOverlay(rushHitPopupHtml(isBig, game.rush.chainCount));
-  pauseTimeout(EFFECT_DURATIONS_MS.rushHit, () => {
+  advanceAfterEffect(EFFECT_DURATIONS_MS.rushHit, () => {
     hideOverlay();
     scheduleNextSpin();
   });
@@ -479,7 +520,7 @@ function finishRush() {
   const finalChain = game.rush.chainCount;
   addLog(`RUSH終了（${finalChain}連）`, 'rush');
   showOverlay(rushResultPopupHtml(finalChain));
-  pauseTimeout(EFFECT_DURATIONS_MS.rushResult, () => {
+  advanceAfterEffect(EFFECT_DURATIONS_MS.rushResult, () => {
     hideOverlay();
     game.mode = 'normal';
     game.rush = null;
@@ -568,7 +609,7 @@ function finalResultPopupHtml(result) {
         </div>
         <div class="result-row">
           <span class="rr-label">総回転数</span>
-          <span class="rr-val">${game.totalSpins.toLocaleString()}回</span>
+          <span class="rr-val">${game.lifetimeSpins.toLocaleString()}回</span>
         </div>
         <hr class="result-hr">
         <div class="result-row">
