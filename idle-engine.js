@@ -25,7 +25,7 @@ function pickHiddenRate(options = IDLE_SPIN_RATE_OPTIONS, rng = Math.random) {
   return options[Math.min(index, options.length - 1)];
 }
 
-const SPEED_INTERVAL_MS = { low: 1000, mid: 500, high: 150 };
+const SPEED_INTERVAL_MS = { low: 500, mid: 150, high: 50 };
 const DEFAULT_SPEED = 'mid';
 
 const EFFECT_DURATIONS_MS = {

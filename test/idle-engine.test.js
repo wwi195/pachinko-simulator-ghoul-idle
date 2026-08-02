@@ -103,7 +103,7 @@ test('judgeGuess: 予想が外れ', () => {
 });
 
 test('定数が仕様通り', () => {
-  assert.deepEqual(SPEED_INTERVAL_MS, { low: 1000, mid: 500, high: 150 });
+  assert.deepEqual(SPEED_INTERVAL_MS, { low: 500, mid: 150, high: 50 });
   assert.equal(DEFAULT_SPEED, 'mid');
   assert.equal(ATM_WAIT_MS, 3000);
   assert.equal(ATM_REFILL_YEN, 30000);
