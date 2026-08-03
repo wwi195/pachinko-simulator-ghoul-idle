@@ -2,7 +2,7 @@
 
 const game = {
   money: INITIAL_MONEY,
-  lastRenderedMoney: null,
+  displayedProfit: 0,
   lifetimeSpins: 0,  // 通常時のみカウント。RUSH中のST消化は含まない。最終結果の「総回転数」に使用
   currentSpins: 0,   // ボーナス間（チャージ含む）の回転数。ヘッダー表示に使用し、大当たり発生でリセット
   startTime: null,
@@ -35,10 +35,11 @@ let moneyValueEl, elapsedValueEl, totalSpinsValueEl, rushRowEl,
     hideRateCheckboxEl, hiddenRateLabelEl, revealAnswerLinkEl,
     revealAnswerButtonsEl, revealAnswerResultEl, confidenceSelectEl,
     endBtnEl, overlayEl, overlayBoxEl, logListEl, startBtnEl, idleHintEl,
-    pauseOnEffectCheckboxEl;
+    pauseOnEffectCheckboxEl, detailMoneyValueEl;
 
 function cacheDomRefs() {
   moneyValueEl = document.getElementById('money-value');
+  detailMoneyValueEl = document.getElementById('detail-money-value');
   elapsedValueEl = document.getElementById('elapsed-value');
   totalSpinsValueEl = document.getElementById('total-spins-value');
   rushRowEl = document.getElementById('rush-row');
@@ -153,14 +154,31 @@ function flashMoney(cls) {
   moneyValueEl.classList.add(cls);
 }
 
-function render() {
-  const rounded = Math.max(0, Math.round(game.money));
-  if (game.lastRenderedMoney !== null) {
-    if (rounded > game.lastRenderedMoney) flashMoney('flash-up');
-    else if (rounded < game.lastRenderedMoney) flashMoney('flash-down');
+// 収支の表示値は実際の金額とは別に持つ。増加は即座にそのまま反映し、
+// 減少は500円分たまるたびに500円ずつ表示を減らす（実際の所持金は
+// 1回転ごとに端数まで変動するが、見た目はチャンク単位で動かす）。
+function updateDisplayedProfit() {
+  const trueProfit = game.money - INITIAL_MONEY - game.atmRefillCount * ATM_REFILL_YEN;
+  const before = game.displayedProfit;
+  if (trueProfit > game.displayedProfit) {
+    game.displayedProfit = Math.round(trueProfit);
+  } else {
+    while (game.displayedProfit - trueProfit >= 500) {
+      game.displayedProfit -= 500;
+    }
   }
-  game.lastRenderedMoney = rounded;
-  moneyValueEl.textContent = rounded.toLocaleString();
+  if (game.displayedProfit > before) flashMoney('flash-up');
+  else if (game.displayedProfit < before) flashMoney('flash-down');
+}
+
+function render() {
+  updateDisplayedProfit();
+  moneyValueEl.textContent = `${game.displayedProfit >= 0 ? '+' : ''}${game.displayedProfit.toLocaleString()}`;
+  moneyValueEl.classList.remove('gold', 'green', 'red');
+  moneyValueEl.classList.add(game.displayedProfit > 0 ? 'green' : game.displayedProfit < 0 ? 'red' : 'gold');
+
+  detailMoneyValueEl.textContent = `${Math.max(0, Math.round(game.money)).toLocaleString()}円`;
+
   totalSpinsValueEl.textContent = game.currentSpins.toLocaleString();
 
   rushRowEl.hidden = game.mode !== 'rush';
@@ -626,6 +644,7 @@ function finalResultPopupHtml(result) {
         </div>
         ${hiddenLine}
       </div>
+      <button type="button" class="btn-action" id="restart-btn">最初に戻る</button>
     </div>
   `;
 }
@@ -639,6 +658,9 @@ function endGame() {
   setControlsDisabled(true);
   const result = calcFinalResult({ finalMoney: Math.round(game.money), atmRefillCount: game.atmRefillCount });
   showOverlay(finalResultPopupHtml(result));
+  document.getElementById('restart-btn').addEventListener('click', () => {
+    location.reload();
+  });
 }
 
 // ---- 答えを見る ----

@@ -552,6 +552,14 @@ body {
 #main-screen { min-height: 120px; }
 .idle-hint { font-size: 13px; color: #444; letter-spacing: 1px; }
 
+#stats-detail {
+  background: #0f0f0f;
+  border-top: 1px solid #1e1e1e;
+  border-bottom: 1px solid #1e1e1e;
+  padding: 5px 12px;
+  flex-shrink: 0;
+}
+
 @keyframes flashUp   { 0% { color: #44cc88; } 100% { color: #f0c040; } }
 @keyframes flashDown { 0% { color: #ff5555; } 100% { color: #f0c040; } }
 #money-value.flash-up   { animation: flashUp 0.4s ease; }
