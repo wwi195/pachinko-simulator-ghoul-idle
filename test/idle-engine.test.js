@@ -29,6 +29,7 @@ const {
   TOILET_BREAK_GAME_SECONDS,
   TOILET_BREAK_REAL_MS,
   ATM_TIME_ADD_SECONDS,
+  exchangeForSpin,
 } = require('../idle-engine.js');
 
 test('avgBallsPerSpin: 17回転なら250/17球', () => {
@@ -60,6 +61,43 @@ test('ballsToYen: 280球は1120円', () => {
 
 test('ballsToYen: 1400球は5600円', () => {
   assert.equal(ballsToYen(1400), 5600);
+});
+
+test('exchangeForSpin: 持ち球が足りていれば所持金は減らず持ち球だけ減る', () => {
+  const result = exchangeForSpin({ balls: 100, money: 100000, costBalls: 15 });
+  assert.equal(result.balls, 85);
+  assert.equal(result.money, 100000);
+  assert.equal(result.affordable, true);
+});
+
+test('exchangeForSpin: 持ち球が足りない分は所持金から1000円単位で交換する', () => {
+  const result = exchangeForSpin({ balls: 5, money: 100000, costBalls: 15 });
+  // 不足10球 -> 1000円分(250球)交換 -> 250-10=240球残る
+  assert.equal(result.balls, 240);
+  assert.equal(result.money, 99000);
+  assert.equal(result.affordable, true);
+});
+
+test('exchangeForSpin: 所持金0で持ち球も足りなければ交換できない', () => {
+  const result = exchangeForSpin({ balls: 0, money: 500, costBalls: 15 });
+  assert.equal(result.affordable, false);
+  assert.equal(result.balls, 0);
+  assert.equal(result.money, 500);
+});
+
+test('exchangeForSpin: 所持金がちょうど1000円あれば交換できる', () => {
+  const result = exchangeForSpin({ balls: 0, money: 1000, costBalls: 15 });
+  assert.equal(result.affordable, true);
+  assert.equal(result.balls, 235);
+  assert.equal(result.money, 0);
+});
+
+test('exchangeForSpin: 不足分が250球を超える場合は複数単位を交換する', () => {
+  const result = exchangeForSpin({ balls: 0, money: 5000, costBalls: 300 });
+  // 不足300球 -> ceil(300/250)=2単位(2000円) -> 500-300=200球残る
+  assert.equal(result.balls, 200);
+  assert.equal(result.money, 3000);
+  assert.equal(result.affordable, true);
 });
 
 test('pickHiddenRate: 乱数0は選択肢の先頭を返す', () => {

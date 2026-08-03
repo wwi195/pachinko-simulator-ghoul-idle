@@ -20,6 +20,26 @@ function ballsToYen(balls) {
   return balls * YEN_PER_BALL;
 }
 
+// 所持金(現金)と持ち球は別々のプール。持ち球が1回転のコストに足りない場合のみ、
+// 不足分を1000円単位で所持金から持ち球に交換する(実機の「球を借りる」動作に相当)。
+// 所持金がその交換に足りなければ交換せず affordable:false を返す。
+function exchangeForSpin({ balls, money, costBalls }) {
+  if (balls >= costBalls) {
+    return { balls: balls - costBalls, money, affordable: true };
+  }
+  const shortfall = costBalls - balls;
+  const units = Math.ceil(shortfall / BALLS_PER_1000YEN);
+  const yenNeeded = units * 1000;
+  if (money < yenNeeded) {
+    return { balls, money, affordable: false };
+  }
+  return {
+    balls: units * BALLS_PER_1000YEN - shortfall,
+    money: money - yenNeeded,
+    affordable: true,
+  };
+}
+
 function pickHiddenRate(options = IDLE_SPIN_RATE_OPTIONS, rng = Math.random) {
   const index = Math.floor(rng() * options.length);
   return options[Math.min(index, options.length - 1)];
@@ -117,6 +137,7 @@ if (typeof module !== 'undefined' && module.exports) {
     avgBallsPerSpin,
     rollSpinCostBalls,
     ballsToYen,
+    exchangeForSpin,
     pickHiddenRate,
     SPEED_INTERVAL_MS,
     DEFAULT_SPEED,
