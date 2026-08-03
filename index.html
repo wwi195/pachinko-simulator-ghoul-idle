@@ -40,6 +40,12 @@
           <div class="esup-value" id="chain-count-value">0</div>
         </div>
       </div>
+
+      <div class="hrow hrow3-rush-balls" id="rush-balls-row" hidden>
+        <span class="rush-balls-label">ST中の獲得出玉</span>
+        <span class="rush-balls-value" id="rush-balls-value">0</span>
+        <span class="rush-balls-unit">発</span>
+      </div>
     </div>
 
     <div id="main-screen">
@@ -97,6 +103,49 @@
         <span class="rsb-item">
           <span class="rsb-label">所持金</span>
           <span class="rsb-val" id="detail-money-value">100,000円</span>
+        </span>
+        <span class="rsb-item">
+          <span class="rsb-label">持ち球</span>
+          <span class="rsb-val" id="detail-balls-value">25,000球</span>
+        </span>
+        <span class="rsb-item">
+          <span class="rsb-label">経過時間</span>
+          <span class="rsb-val" id="detail-duration-value">0分</span>
+        </span>
+        <span class="rsb-item">
+          <span class="rsb-label">時給</span>
+          <span class="rsb-val" id="detail-hourly-value">0円</span>
+        </span>
+        <button type="button" id="stats-detail-toggle" class="stats-toggle-btn">▶ 詳細を見る</button>
+      </div>
+      <div id="stats-detail-extra" hidden>
+        <span class="rsb-item">
+          <span class="rsb-label">通常時累計回転数</span>
+          <span class="rsb-val" id="detail-lifetime-spins-value">0回</span>
+        </span>
+        <span class="rsb-item">
+          <span class="rsb-label">大当たり総回数</span>
+          <span class="rsb-val" id="detail-total-hits-value">0回</span>
+        </span>
+        <span class="rsb-item">
+          <span class="rsb-label">チャージ回数</span>
+          <span class="rsb-val" id="detail-charge-count-value">0回</span>
+        </span>
+        <span class="rsb-item">
+          <span class="rsb-label">図柄揃い回数</span>
+          <span class="rsb-val" id="detail-zugar-count-value">0回</span>
+        </span>
+        <span class="rsb-item">
+          <span class="rsb-label">ラッシュ突入回数</span>
+          <span class="rsb-val" id="detail-rush-entry-count-value">0回</span>
+        </span>
+        <span class="rsb-item">
+          <span class="rsb-label">ラッシュ中大当たり回数</span>
+          <span class="rsb-val" id="detail-rush-hit-count-value">0回</span>
+        </span>
+        <span class="rsb-item">
+          <span class="rsb-label">ラッシュ最大連チャン数</span>
+          <span class="rsb-val" id="detail-max-chain-value">0連</span>
         </span>
       </div>
     </div>

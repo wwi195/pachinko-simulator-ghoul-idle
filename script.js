@@ -7,8 +7,12 @@ const game = {
   currentSpins: 0,   // ボーナス間（チャージ含む）の回転数。ヘッダー表示に使用し、大当たり発生でリセット
   timeOfDay: DEFAULT_TIME_OF_DAY,
   clockSeconds: TIME_OF_DAY_START_SECONDS[DEFAULT_TIME_OF_DAY], // ゲーム内時計(真夜中からの秒数)
-  bonusSequenceBalls: 0,        // 大当たり〜RUSH終了の一連の流れの累計獲得出玉
+  bonusSequenceBalls: 0,        // 大当たり〜RUSH終了の一連の流れの累計獲得出玉(実数、時間加算の計算用)
   bonusMinutesChunksApplied: 0, // ↑に対してすでに加算済みの10分チャンク数
+  bonusSequenceDisplayBalls: 0, // 同じ一連の流れの累計出玉(表示用、各演出と同じ呼称の数字を積算)
+  rushEntryCount: 0,
+  maxChainCount: 0,
+  toiletBreakDone: false,
   speed: DEFAULT_SPEED,
   spinRate: DEFAULT_IDLE_SPIN_RATE,
   rateLocked: false,
@@ -37,7 +41,12 @@ let moneyValueEl, clockValueEl, totalSpinsValueEl, rushRowEl,
     hideRateCheckboxEl, hiddenRateLabelEl, revealAnswerLinkEl,
     revealAnswerButtonsEl, revealAnswerResultEl, confidenceSelectEl,
     endBtnEl, overlayEl, overlayBoxEl, logListEl, startBtnEl, idleHintEl,
-    pauseOnEffectCheckboxEl, detailMoneyValueEl, todBtnEls;
+    pauseOnEffectCheckboxEl, detailMoneyValueEl, todBtnEls,
+    rushBallsRowEl, rushBallsValueEl, statsDetailEl, logAreaEl,
+    detailBallsValueEl, detailDurationValueEl, detailHourlyValueEl,
+    statsDetailToggleEl, statsDetailExtraEl, detailLifetimeSpinsValueEl,
+    detailTotalHitsValueEl, detailChargeCountValueEl, detailZugarCountValueEl,
+    detailRushEntryCountValueEl, detailRushHitCountValueEl, detailMaxChainValueEl;
 
 function cacheDomRefs() {
   moneyValueEl = document.getElementById('money-value');
@@ -64,6 +73,22 @@ function cacheDomRefs() {
   idleHintEl = document.getElementById('idle-hint');
   pauseOnEffectCheckboxEl = document.getElementById('pause-on-effect-checkbox');
   todBtnEls = Array.from(document.querySelectorAll('.tod-btn'));
+  rushBallsRowEl = document.getElementById('rush-balls-row');
+  rushBallsValueEl = document.getElementById('rush-balls-value');
+  statsDetailEl = document.getElementById('stats-detail');
+  logAreaEl = document.getElementById('log-area');
+  detailBallsValueEl = document.getElementById('detail-balls-value');
+  detailDurationValueEl = document.getElementById('detail-duration-value');
+  detailHourlyValueEl = document.getElementById('detail-hourly-value');
+  statsDetailToggleEl = document.getElementById('stats-detail-toggle');
+  statsDetailExtraEl = document.getElementById('stats-detail-extra');
+  detailLifetimeSpinsValueEl = document.getElementById('detail-lifetime-spins-value');
+  detailTotalHitsValueEl = document.getElementById('detail-total-hits-value');
+  detailChargeCountValueEl = document.getElementById('detail-charge-count-value');
+  detailZugarCountValueEl = document.getElementById('detail-zugar-count-value');
+  detailRushEntryCountValueEl = document.getElementById('detail-rush-entry-count-value');
+  detailRushHitCountValueEl = document.getElementById('detail-rush-hit-count-value');
+  detailMaxChainValueEl = document.getElementById('detail-max-chain-value');
 }
 
 function populateSelects() {
@@ -132,6 +157,12 @@ function bindEvents() {
       render();
     });
   });
+
+  statsDetailToggleEl.addEventListener('click', () => {
+    const nowHidden = !statsDetailExtraEl.hidden;
+    statsDetailExtraEl.hidden = nowHidden;
+    statsDetailToggleEl.textContent = nowHidden ? '▶ 詳細を見る' : '▼ 詳細を閉じる';
+  });
 }
 
 function addLog(text, type = '') {
@@ -191,6 +222,10 @@ function updateDisplayedProfit() {
   else if (game.displayedProfit < before) flashMoney('flash-down');
 }
 
+function calcTrueProfit() {
+  return game.money - INITIAL_MONEY - game.atmRefillCount * ATM_REFILL_YEN;
+}
+
 function render() {
   updateDisplayedProfit();
   moneyValueEl.textContent = `${game.displayedProfit >= 0 ? '+' : ''}${game.displayedProfit.toLocaleString()}`;
@@ -198,15 +233,31 @@ function render() {
   moneyValueEl.classList.add(game.displayedProfit > 0 ? 'green' : game.displayedProfit < 0 ? 'red' : 'gold');
 
   detailMoneyValueEl.textContent = `${Math.max(0, Math.round(game.money)).toLocaleString()}円`;
+  detailBallsValueEl.textContent = `${Math.max(0, Math.round(game.money / YEN_PER_BALL)).toLocaleString()}球`;
+
+  const duration = game.clockSeconds - TIME_OF_DAY_START_SECONDS[game.timeOfDay];
+  detailDurationValueEl.textContent = formatDuration(duration);
+  const hourly = Math.round(calcHourlyRate(calcTrueProfit(), duration));
+  detailHourlyValueEl.textContent = `${hourly >= 0 ? '+' : ''}${hourly.toLocaleString()}円`;
+
+  detailLifetimeSpinsValueEl.textContent = `${game.lifetimeSpins.toLocaleString()}回`;
+  detailTotalHitsValueEl.textContent = `${(game.hits.zugar + game.hits.charge + game.hits.rushHit).toLocaleString()}回`;
+  detailChargeCountValueEl.textContent = `${game.hits.charge}回`;
+  detailZugarCountValueEl.textContent = `${game.hits.zugar}回`;
+  detailRushEntryCountValueEl.textContent = `${game.rushEntryCount}回`;
+  detailRushHitCountValueEl.textContent = `${game.hits.rushHit}回`;
+  detailMaxChainValueEl.textContent = `${game.maxChainCount}連`;
 
   clockValueEl.textContent = formatClock(game.clockSeconds);
 
   totalSpinsValueEl.textContent = game.currentSpins.toLocaleString();
 
   rushRowEl.hidden = game.mode !== 'rush';
+  rushBallsRowEl.hidden = game.mode !== 'rush';
   if (game.mode === 'rush' && game.rush) {
     stRemainingValueEl.textContent = game.rush.stRemaining;
     chainCountValueEl.textContent = game.rush.chainCount;
+    rushBallsValueEl.textContent = game.bonusSequenceDisplayBalls.toLocaleString();
   }
 
   confidenceSelectEl.disabled = game.mode === 'rush';
@@ -283,14 +334,19 @@ function advanceAfterEffect(durationMs, next) {
   pauseTimeout(durationMs, next);
 }
 
+// 演出表示中はメイン画面の高さを確保するため、詳細欄・履歴欄を一時的に隠す
 function showOverlay(html) {
   overlayBoxEl.innerHTML = html;
   overlayEl.hidden = false;
+  statsDetailEl.hidden = true;
+  logAreaEl.hidden = true;
 }
 
 function hideOverlay() {
   overlayEl.hidden = true;
   overlayBoxEl.innerHTML = '';
+  statsDetailEl.hidden = false;
+  logAreaEl.hidden = false;
 }
 
 function pauseTimeout(durationMs, callback) {
@@ -303,8 +359,41 @@ function scheduleNextSpin() {
     closeShop();
     return;
   }
+  if (
+    game.mode === 'normal' &&
+    !game.toiletBreakDone &&
+    game.clockSeconds - TIME_OF_DAY_START_SECONDS[game.timeOfDay] >= TOILET_BREAK_TRIGGER_SECONDS
+  ) {
+    triggerToiletBreak();
+    return;
+  }
   const interval = SPEED_INTERVAL_MS[game.speed];
   game.pendingTimeoutId = setTimeout(runSpin, interval);
+}
+
+function toiletBreakPopupHtml() {
+  return `
+    <div class="screen">
+      <div class="result-main charge">トイレ中…</div>
+    </div>
+  `;
+}
+
+// 通常時のみ発生。回転は止め、収支は動かさずゲーム内時計だけ3分進める
+function triggerToiletBreak() {
+  game.toiletBreakDone = true;
+  game.paused = true;
+  addLog('トイレ休憩', 'add');
+  showOverlay(toiletBreakPopupHtml());
+  setControlsDisabled(true);
+  game.pendingTimeoutId = setTimeout(() => {
+    game.clockSeconds += TOILET_BREAK_GAME_SECONDS;
+    game.paused = false;
+    setControlsDisabled(false);
+    hideOverlay();
+    render();
+    scheduleNextSpin();
+  }, TOILET_BREAK_REAL_MS);
 }
 
 function runSpin() {
@@ -334,11 +423,10 @@ function resultPopupHtml(text, cls) {
   `;
 }
 
-function payoutPopupHtml(title, amountText) {
+function payoutPopupHtml(title) {
   return `
     <div class="screen">
       <div class="result-main win">${title}</div>
-      <div class="result-balls">${amountText}</div>
     </div>
   `;
 }
@@ -351,11 +439,18 @@ function ltChallengePopupHtml() {
   `;
 }
 
+function ltEntryAnnouncePopupHtml() {
+  return `
+    <div class="screen">
+      <div class="rush-title">LT突入！</div>
+    </div>
+  `;
+}
+
 function chargePopupHtml() {
   return `
     <div class="screen">
       <div class="result-main charge">喰種CHARGE！</div>
-      <div class="result-balls">＋280球(1,120円)</div>
     </div>
   `;
 }
@@ -383,9 +478,15 @@ function addBonusBalls(balls) {
   }
 }
 
+// 表示用の累計出玉。各演出の呼称(1500/3000/6000)をそのまま積算する。
+function addBonusDisplayBalls(balls) {
+  game.bonusSequenceDisplayBalls += balls;
+}
+
 function resetBonusSequence() {
   game.bonusSequenceBalls = 0;
   game.bonusMinutesChunksApplied = 0;
+  game.bonusSequenceDisplayBalls = 0;
 }
 
 // ---- 通常時フロー ----
@@ -451,8 +552,9 @@ function awardZugarPayout() {
   game.hits.zugar++;
   game.currentSpins = 0;
   addBonusBalls(1400);
+  addBonusDisplayBalls(1500);
   addLog('1500大当たり ＋1400球(5,600円)', 'win');
-  showOverlay(payoutPopupHtml('1500大当たり', '+5,600円'));
+  showOverlay(payoutPopupHtml('1500大当たり'));
   render();
   advanceAfterEffect(EFFECT_DURATIONS_MS.zugarWin, () => {
     runZugarLtChallenge();
@@ -465,9 +567,12 @@ function runZugarLtChallenge() {
   advanceAfterEffect(EFFECT_DURATIONS_MS.ltChallenge, () => {
     if (success) {
       addLog('LTチャレンジ成功！ → RUSH突入', 'rush');
-      enterRush();
-      hideOverlay();
-      scheduleNextSpin();
+      showOverlay(ltEntryAnnouncePopupHtml());
+      advanceAfterEffect(EFFECT_DURATIONS_MS.ltEntryAnnounce, () => {
+        enterRush();
+        hideOverlay();
+        scheduleNextSpin();
+      });
       return;
     }
     addLog('LTチャレンジ失敗 → 通常へ');
@@ -485,6 +590,7 @@ function handleChargeFlow() {
   game.hits.charge++;
   game.currentSpins = 0;
   addBonusBalls(280);
+  addBonusDisplayBalls(280);
   render();
   showOverlay(chargePopupHtml());
   addLog('チャージ ＋280球(1,120円)', 'charge');
@@ -509,6 +615,7 @@ function handleChargeFlow() {
 function enterRush() {
   game.mode = 'rush';
   game.rush = createRushState();
+  game.rushEntryCount++;
   render();
 }
 
@@ -526,7 +633,7 @@ function rushHitPopupHtml(isBig, chainCount) {
   `;
 }
 
-function rushResultPopupHtml(chainCount) {
+function rushResultPopupHtml(chainCount, totalBalls) {
   return `
     <div class="screen">
       <div class="rush-result-title">RUSH終了</div>
@@ -534,6 +641,10 @@ function rushResultPopupHtml(chainCount) {
         <div class="result-row highlight">
           <span class="rr-label">連チャン数</span>
           <span class="rr-val gold">${chainCount}連</span>
+        </div>
+        <div class="result-row">
+          <span class="rr-label">獲得出玉</span>
+          <span class="rr-val gold">${totalBalls.toLocaleString()}発</span>
         </div>
       </div>
     </div>
@@ -565,6 +676,8 @@ function runRushSpinIdle() {
   game.money += ballsToYen(balls);
   game.hits.rushHit++;
   addBonusBalls(balls);
+  addBonusDisplayBalls(isBig ? 6000 : 3000);
+  game.maxChainCount = Math.max(game.maxChainCount, game.rush.chainCount);
   render();
   addLog(`${isBig ? '6000個' : '3000個'}！ ＋${balls}球 (${game.rush.chainCount}連)`, 'rush');
   showOverlay(rushHitPopupHtml(isBig, game.rush.chainCount));
@@ -576,8 +689,9 @@ function runRushSpinIdle() {
 
 function finishRush() {
   const finalChain = game.rush.chainCount;
+  const totalBalls = game.bonusSequenceDisplayBalls;
   addLog(`RUSH終了（${finalChain}連）`, 'rush');
-  showOverlay(rushResultPopupHtml(finalChain));
+  showOverlay(rushResultPopupHtml(finalChain, totalBalls));
   advanceAfterEffect(EFFECT_DURATIONS_MS.rushResult, () => {
     hideOverlay();
     game.mode = 'normal';
@@ -622,6 +736,7 @@ function handleContinueAfterZero() {
   game.pendingTimeoutId = setTimeout(() => {
     game.money += ATM_REFILL_YEN;
     game.atmRefillCount++;
+    game.clockSeconds += ATM_TIME_ADD_SECONDS;
     addLog(`ATM補充 ＋${ATM_REFILL_YEN.toLocaleString()}円`, 'add');
     game.paused = false;
     setControlsDisabled(false);
