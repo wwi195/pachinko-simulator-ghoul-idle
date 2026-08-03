@@ -24,6 +24,11 @@ const {
   calcBonusTimeChunks,
   formatClock,
   formatDuration,
+  calcHourlyRate,
+  TOILET_BREAK_TRIGGER_SECONDS,
+  TOILET_BREAK_GAME_SECONDS,
+  TOILET_BREAK_REAL_MS,
+  ATM_TIME_ADD_SECONDS,
 } = require('../idle-engine.js');
 
 test('avgBallsPerSpin: 17回転なら250/17球', () => {
@@ -131,6 +136,25 @@ test('formatDuration: 1時間未満は分のみ', () => {
   assert.equal(formatDuration(10 * 60), '10分');
 });
 
+test('calcHourlyRate: 1時間経過で5000円の収支なら時給5000円', () => {
+  assert.equal(calcHourlyRate(5000, 3600), 5000);
+});
+
+test('calcHourlyRate: 2時間経過で10000円の収支なら時給5000円', () => {
+  assert.equal(calcHourlyRate(10000, 7200), 5000);
+});
+
+test('calcHourlyRate: 経過0秒なら0円(ゼロ除算しない)', () => {
+  assert.equal(calcHourlyRate(1000, 0), 0);
+});
+
+test('トイレ休憩・ATM関連の定数が仕様通り', () => {
+  assert.equal(TOILET_BREAK_TRIGGER_SECONDS, 5 * 3600);
+  assert.equal(TOILET_BREAK_GAME_SECONDS, 3 * 60);
+  assert.equal(TOILET_BREAK_REAL_MS, 3000);
+  assert.equal(ATM_TIME_ADD_SECONDS, 15 * 60);
+});
+
 test('calcFinalResult: ATM補充なしの収支は 最終所持金-初期値', () => {
   const result = calcFinalResult({ finalMoney: 150000, atmRefillCount: 0 });
   assert.equal(result.atmRefillTotal, 0);
@@ -166,6 +190,7 @@ test('定数が仕様通り', () => {
     enzokuJudge: 1200,
     zugarWin: 1200,
     ltChallenge: 1500,
+    ltEntryAnnounce: 2000,
     charge: 1200,
     chargeLtAnnounce: 1500,
     rushHit: 1200,

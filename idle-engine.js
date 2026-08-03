@@ -33,6 +33,7 @@ const EFFECT_DURATIONS_MS = {
   enzokuJudge: 1200,
   zugarWin: 1200,
   ltChallenge: 1500,
+  ltEntryAnnounce: 2000,
   charge: 1200,
   chargeLtAnnounce: 1500,
   rushHit: 1200,
@@ -41,7 +42,19 @@ const EFFECT_DURATIONS_MS = {
 
 const ATM_WAIT_MS = 3000;
 const ATM_REFILL_YEN = 30000;
+const ATM_TIME_ADD_SECONDS = 15 * 60; // ATM往復中、ゲーム内時計を15分進める
 const INITIAL_MONEY = 100000;
+
+// 5時間(ゲーム内経過)おきに一度、回転を止めてゲーム内時計だけを3分進める休憩
+const TOILET_BREAK_TRIGGER_SECONDS = 5 * 3600;
+const TOILET_BREAK_GAME_SECONDS = 3 * 60;
+const TOILET_BREAK_REAL_MS = 3000;
+
+// 経過時間(秒)に対する時給。経過0秒はゼロ除算を避けて0円を返す。
+function calcHourlyRate(profit, elapsedSeconds) {
+  if (elapsedSeconds <= 0) return 0;
+  return profit / (elapsedSeconds / 3600);
+}
 
 // ---- ゲーム内時計 ----
 // 実時間(壁時計)とは切り離し、回転・大当たりの発生イベントに応じて進む
@@ -110,7 +123,12 @@ if (typeof module !== 'undefined' && module.exports) {
     EFFECT_DURATIONS_MS,
     ATM_WAIT_MS,
     ATM_REFILL_YEN,
+    ATM_TIME_ADD_SECONDS,
     INITIAL_MONEY,
+    TOILET_BREAK_TRIGGER_SECONDS,
+    TOILET_BREAK_GAME_SECONDS,
+    TOILET_BREAK_REAL_MS,
+    calcHourlyRate,
     calcFinalResult,
     judgeGuess,
     TIME_OF_DAY_START_SECONDS,
