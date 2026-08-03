@@ -1,7 +1,8 @@
 'use strict';
 
 const game = {
-  money: INITIAL_MONEY,
+  money: INITIAL_MONEY, // 所持金(現金)。持ち球が足りない時だけ1000円単位で交換される
+  balls: 0,             // 持ち球。回転のコスト消費・大当たりの払い出しはすべてここで行う
   displayedProfit: 0,
   lifetimeSpins: 0,  // 通常時のみカウント。RUSH中のST消化は含まない。最終結果の「総回転数」に使用
   currentSpins: 0,   // ボーナス間（チャージ含む）の回転数。ヘッダー表示に使用し、大当たり発生でリセット
@@ -209,7 +210,7 @@ function flashMoney(cls) {
 // 減少は500円分たまるたびに500円ずつ表示を減らす（実際の所持金は
 // 1回転ごとに端数まで変動するが、見た目はチャンク単位で動かす）。
 function updateDisplayedProfit() {
-  const trueProfit = game.money - INITIAL_MONEY - game.atmRefillCount * ATM_REFILL_YEN;
+  const trueProfit = calcTrueProfit();
   const before = game.displayedProfit;
   if (trueProfit > game.displayedProfit) {
     game.displayedProfit = Math.round(trueProfit);
@@ -222,8 +223,10 @@ function updateDisplayedProfit() {
   else if (game.displayedProfit < before) flashMoney('flash-down');
 }
 
+// 収支 = 現在の総資産(所持金＋持ち球を円換算した価値) − 投入した総額(初期資金＋ATM補充)
 function calcTrueProfit() {
-  return game.money - INITIAL_MONEY - game.atmRefillCount * ATM_REFILL_YEN;
+  const totalWealth = game.money + ballsToYen(game.balls);
+  return totalWealth - INITIAL_MONEY - game.atmRefillCount * ATM_REFILL_YEN;
 }
 
 function render() {
@@ -233,7 +236,7 @@ function render() {
   moneyValueEl.classList.add(game.displayedProfit > 0 ? 'green' : game.displayedProfit < 0 ? 'red' : 'gold');
 
   detailMoneyValueEl.textContent = `${Math.max(0, Math.round(game.money)).toLocaleString()}円`;
-  detailBallsValueEl.textContent = `${Math.max(0, Math.round(game.money / YEN_PER_BALL)).toLocaleString()}球`;
+  detailBallsValueEl.textContent = `${Math.max(0, Math.round(game.balls)).toLocaleString()}球`;
 
   const duration = game.clockSeconds - TIME_OF_DAY_START_SECONDS[game.timeOfDay];
   detailDurationValueEl.textContent = formatDuration(duration);
@@ -497,24 +500,24 @@ function resetBonusSequence() {
 // ---- 通常時フロー ----
 
 function runNormalSpinIdle() {
-  game.lifetimeSpins++;
-  game.currentSpins++;
-  lockRateControlsIfNeeded();
-
   const rate = activeSpinRate();
-  game.clockSeconds += spinTimeSeconds(rate);
   const costBalls = rollSpinCostBalls(rate, Math.random);
-  const costYen = ballsToYen(costBalls);
-  game.money -= costYen;
-  if (game.money <= 0) {
-    game.money = 0;
-  }
-  render();
+  const exchange = exchangeForSpin({ balls: game.balls, money: game.money, costBalls });
+  game.balls = exchange.balls;
+  game.money = exchange.money;
 
-  if (game.money <= 0) {
+  if (!exchange.affordable) {
+    // 持ち球も所持金も足りず、この回転自体が成立しない
+    render();
     showZeroMoneyPopup();
     return;
   }
+
+  game.lifetimeSpins++;
+  game.currentSpins++;
+  lockRateControlsIfNeeded();
+  game.clockSeconds += spinTimeSeconds(rate);
+  render();
 
   const result = spinNormal(game.confidence);
 
@@ -553,7 +556,7 @@ function handleEnzokuFlow(result) {
 }
 
 function awardZugarPayout() {
-  game.money += ballsToYen(1400);
+  game.balls += 1400;
   game.hits.zugar++;
   game.currentSpins = 0;
   addBonusBalls(1400);
@@ -591,7 +594,7 @@ function runZugarLtChallenge() {
 }
 
 function handleChargeFlow() {
-  game.money += ballsToYen(280);
+  game.balls += 280;
   game.hits.charge++;
   game.currentSpins = 0;
   addBonusBalls(280);
@@ -678,7 +681,7 @@ function runRushSpinIdle() {
 
   const isBig = outcome === 'hit_big';
   const balls = isBig ? 5600 : 2800;
-  game.money += ballsToYen(balls);
+  game.balls += balls;
   game.hits.rushHit++;
   addBonusBalls(balls);
   addBonusDisplayBalls(isBig ? 6000 : 3000);
@@ -775,13 +778,17 @@ function finalResultPopupHtml(result, title) {
     <div class="screen">
       <div class="rush-result-title">${title}</div>
       <div class="rush-result-box">
-        <div class="result-row highlight">
+        <div class="result-row">
           <span class="rr-label">最終所持金</span>
-          <span class="rr-val gold">${Math.round(game.money).toLocaleString()}円</span>
+          <span class="rr-val">${Math.round(game.money).toLocaleString()}円</span>
         </div>
         <div class="result-row">
+          <span class="rr-label">最終持ち球</span>
+          <span class="rr-val">${Math.round(game.balls).toLocaleString()}球</span>
+        </div>
+        <div class="result-row highlight">
           <span class="rr-label">収支</span>
-          <span class="rr-val">${result.profit >= 0 ? '+' : ''}${result.profit.toLocaleString()}円</span>
+          <span class="rr-val gold">${result.profit >= 0 ? '+' : ''}${result.profit.toLocaleString()}円</span>
         </div>
         <div class="result-row">
           <span class="rr-label">閉店時刻</span>
@@ -820,7 +827,8 @@ function showFinalResult(title) {
   game.paused = true;
   if (game.pendingTimeoutId) clearTimeout(game.pendingTimeoutId);
   setControlsDisabled(true);
-  const result = calcFinalResult({ finalMoney: Math.round(game.money), atmRefillCount: game.atmRefillCount });
+  const finalWealth = Math.round(game.money + ballsToYen(game.balls));
+  const result = calcFinalResult({ finalMoney: finalWealth, atmRefillCount: game.atmRefillCount });
   showOverlay(finalResultPopupHtml(result, title));
   document.getElementById('restart-btn').addEventListener('click', () => {
     location.reload();
