@@ -14,9 +14,16 @@ const {
   ATM_WAIT_MS,
   ATM_REFILL_YEN,
   INITIAL_MONEY,
-  formatElapsed,
   calcFinalResult,
   judgeGuess,
+  TIME_OF_DAY_START_SECONDS,
+  DEFAULT_TIME_OF_DAY,
+  CLOSING_TIME_SECONDS,
+  SPIN_TIME_SECONDS,
+  spinTimeSeconds,
+  calcBonusTimeChunks,
+  formatClock,
+  formatDuration,
 } = require('../idle-engine.js');
 
 test('avgBallsPerSpin: 17回転なら250/17球', () => {
@@ -66,16 +73,62 @@ test('IDLE_SPIN_RATE_OPTIONS と DEFAULT_IDLE_SPIN_RATE は仕様通り', () => 
   assert.equal(DEFAULT_IDLE_SPIN_RATE, 17);
 });
 
-test('formatElapsed: 65000msは65秒', () => {
-  assert.equal(formatElapsed(65000), '65秒');
+test('TIME_OF_DAY_START_SECONDS と DEFAULT_TIME_OF_DAY は仕様通り', () => {
+  assert.deepEqual(TIME_OF_DAY_START_SECONDS, {
+    morning: 9 * 3600,
+    noon: 13 * 3600,
+    night: 18 * 3600,
+  });
+  assert.equal(DEFAULT_TIME_OF_DAY, 'morning');
 });
 
-test('formatElapsed: 5000msは5秒', () => {
-  assert.equal(formatElapsed(5000), '5秒');
+test('CLOSING_TIME_SECONDS は22:30', () => {
+  assert.equal(CLOSING_TIME_SECONDS, 22 * 3600 + 30 * 60);
 });
 
-test('formatElapsed: 0msは0秒', () => {
-  assert.equal(formatElapsed(0), '0秒');
+test('SPIN_TIME_SECONDS と spinTimeSeconds は仕様通り', () => {
+  assert.deepEqual(SPIN_TIME_SECONDS, { 17: 9.70, 15: 11.0, 19: 8.68 });
+  assert.equal(spinTimeSeconds(17), 9.70);
+  assert.equal(spinTimeSeconds(15), 11.0);
+  assert.equal(spinTimeSeconds(19), 8.68);
+});
+
+test('calcBonusTimeChunks: 出玉0は0チャンク', () => {
+  assert.equal(calcBonusTimeChunks(0), 0);
+});
+
+test('calcBonusTimeChunks: 1500発以下は1チャンク(10分)', () => {
+  assert.equal(calcBonusTimeChunks(1), 1);
+  assert.equal(calcBonusTimeChunks(280), 1);
+  assert.equal(calcBonusTimeChunks(1500), 1);
+});
+
+test('calcBonusTimeChunks: 1500発超は5000発ごとに追加、端数は切り上げ', () => {
+  assert.equal(calcBonusTimeChunks(1501), 2);
+  assert.equal(calcBonusTimeChunks(6500), 2);
+  assert.equal(calcBonusTimeChunks(6501), 3);
+  assert.equal(calcBonusTimeChunks(11500), 3);
+  assert.equal(calcBonusTimeChunks(11501), 4);
+});
+
+test('formatClock: 9時ちょうどは09:00', () => {
+  assert.equal(formatClock(9 * 3600), '09:00');
+});
+
+test('formatClock: 22:30は22:30', () => {
+  assert.equal(formatClock(CLOSING_TIME_SECONDS), '22:30');
+});
+
+test('formatClock: 分の端数は切り捨て', () => {
+  assert.equal(formatClock(9 * 3600 + 65), '09:01');
+});
+
+test('formatDuration: 5時間30分', () => {
+  assert.equal(formatDuration(5 * 3600 + 30 * 60), '5時間30分');
+});
+
+test('formatDuration: 1時間未満は分のみ', () => {
+  assert.equal(formatDuration(10 * 60), '10分');
 });
 
 test('calcFinalResult: ATM補充なしの収支は 最終所持金-初期値', () => {

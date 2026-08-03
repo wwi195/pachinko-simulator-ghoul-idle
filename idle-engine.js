@@ -43,11 +43,46 @@ const ATM_WAIT_MS = 3000;
 const ATM_REFILL_YEN = 30000;
 const INITIAL_MONEY = 100000;
 
-// 暫定表示。実時間(壁時計)をそのまま秒数で表示している。
-// 後で「実践している時間」ベースの計測に調整する予定。
-function formatElapsed(ms) {
-  const totalSeconds = Math.floor(ms / 1000);
-  return `${totalSeconds}秒`;
+// ---- ゲーム内時計 ----
+// 実時間(壁時計)とは切り離し、回転・大当たりの発生イベントに応じて進む
+// 「営業時間内の体感時刻」を扱う。単位は真夜中からの秒数。
+
+const TIME_OF_DAY_START_SECONDS = {
+  morning: 9 * 3600,
+  noon: 13 * 3600,
+  night: 18 * 3600,
+};
+const DEFAULT_TIME_OF_DAY = 'morning';
+const CLOSING_TIME_SECONDS = 22 * 3600 + 30 * 60;
+
+// 通常時、回転効率ごとに1回転で進む秒数
+const SPIN_TIME_SECONDS = { 17: 9.70, 15: 11.0, 19: 8.68 };
+
+function spinTimeSeconds(rate) {
+  return SPIN_TIME_SECONDS[rate];
+}
+
+// 大当たり〜RUSH終了までの累計獲得出玉に応じた、加算すべき10分単位のチャンク数。
+// 1500発までは1チャンク、以降は5000発ごとに1チャンク追加（端数切り上げ）。
+function calcBonusTimeChunks(cumulativeBalls) {
+  if (cumulativeBalls <= 0) return 0;
+  if (cumulativeBalls <= 1500) return 1;
+  return 1 + Math.ceil((cumulativeBalls - 1500) / 5000);
+}
+
+function formatClock(totalSeconds) {
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  const hours = Math.floor(totalMinutes / 60) % 24;
+  const minutes = totalMinutes % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(hours)}:${pad(minutes)}`;
+}
+
+function formatDuration(totalSeconds) {
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return hours > 0 ? `${hours}時間${minutes}分` : `${minutes}分`;
 }
 
 function calcFinalResult({ finalMoney, atmRefillCount }) {
@@ -76,8 +111,15 @@ if (typeof module !== 'undefined' && module.exports) {
     ATM_WAIT_MS,
     ATM_REFILL_YEN,
     INITIAL_MONEY,
-    formatElapsed,
     calcFinalResult,
     judgeGuess,
+    TIME_OF_DAY_START_SECONDS,
+    DEFAULT_TIME_OF_DAY,
+    CLOSING_TIME_SECONDS,
+    SPIN_TIME_SECONDS,
+    spinTimeSeconds,
+    calcBonusTimeChunks,
+    formatClock,
+    formatDuration,
   };
 }
