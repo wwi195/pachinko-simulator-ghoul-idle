@@ -695,6 +695,7 @@ body {
   justify-content: center;
   z-index: 100;
   padding: 20px;
+  overflow-y: auto;
 }
 
 #overlay-box { width: 100%; max-width: 340px; }
