@@ -340,6 +340,8 @@ function showOverlay(html) {
   overlayEl.hidden = false;
   statsDetailEl.hidden = true;
   logAreaEl.hidden = true;
+  rushRowEl.hidden = true;
+  rushBallsRowEl.hidden = true;
 }
 
 function hideOverlay() {
@@ -347,6 +349,9 @@ function hideOverlay() {
   overlayBoxEl.innerHTML = '';
   statsDetailEl.hidden = false;
   logAreaEl.hidden = false;
+  // RUSH表示は演出終了時点のモードに合わせて復元する(演出中にRUSHへ入る/抜けることがあるため)
+  rushRowEl.hidden = game.mode !== 'rush';
+  rushBallsRowEl.hidden = game.mode !== 'rush';
 }
 
 function pauseTimeout(durationMs, callback) {
