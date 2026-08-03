@@ -1,5 +1,7 @@
 # パチンコシミュレーター（東京喰種版・放置ver）
 
+公開URL: https://wwi195.github.io/pachinko-simulator-ghoul-idle/
+
 `pachinko-simulator-ghoul`（手打ちタイプ）のスペック・抽選ロジックをそのまま流用し、
 「所持金が自動で増減する様子を見続ける」新フォーマットにしたバージョン。
 
@@ -19,10 +21,10 @@ npm test
 
 ## 設計書・実装計画
 
+- `docs/simulator-design.md`（仕組みの全体解説。ブログ記事などの題材用）
 - `docs/superpowers/specs/2026-08-02-ghoul-idle-format-design.md`
 - `docs/superpowers/plans/2026-08-02-ghoul-idle-format.md`
 
 ## スコープ外（今回未実施）
 
-- GitHubへのリモートリポジトリ作成・push
 - `pachinko-simulator-ghoul`（既存の手打ちタイプ）側の変更
