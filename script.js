@@ -5,8 +5,10 @@ const game = {
   displayedProfit: 0,
   lifetimeSpins: 0,  // 通常時のみカウント。RUSH中のST消化は含まない。最終結果の「総回転数」に使用
   currentSpins: 0,   // ボーナス間（チャージ含む）の回転数。ヘッダー表示に使用し、大当たり発生でリセット
-  startTime: null,
-  elapsedTimerId: null,
+  timeOfDay: DEFAULT_TIME_OF_DAY,
+  clockSeconds: TIME_OF_DAY_START_SECONDS[DEFAULT_TIME_OF_DAY], // ゲーム内時計(真夜中からの秒数)
+  bonusSequenceBalls: 0,        // 大当たり〜RUSH終了の一連の流れの累計獲得出玉
+  bonusMinutesChunksApplied: 0, // ↑に対してすでに加算済みの10分チャンク数
   speed: DEFAULT_SPEED,
   spinRate: DEFAULT_IDLE_SPIN_RATE,
   rateLocked: false,
@@ -30,17 +32,17 @@ const game = {
   log: [],
 };
 
-let moneyValueEl, elapsedValueEl, totalSpinsValueEl, rushRowEl,
+let moneyValueEl, clockValueEl, totalSpinsValueEl, rushRowEl,
     stRemainingValueEl, chainCountValueEl, speedBtnEls, pauseBtnEl, rateSelectEl,
     hideRateCheckboxEl, hiddenRateLabelEl, revealAnswerLinkEl,
     revealAnswerButtonsEl, revealAnswerResultEl, confidenceSelectEl,
     endBtnEl, overlayEl, overlayBoxEl, logListEl, startBtnEl, idleHintEl,
-    pauseOnEffectCheckboxEl, detailMoneyValueEl;
+    pauseOnEffectCheckboxEl, detailMoneyValueEl, todBtnEls;
 
 function cacheDomRefs() {
   moneyValueEl = document.getElementById('money-value');
   detailMoneyValueEl = document.getElementById('detail-money-value');
-  elapsedValueEl = document.getElementById('elapsed-value');
+  clockValueEl = document.getElementById('clock-value');
   totalSpinsValueEl = document.getElementById('total-spins-value');
   rushRowEl = document.getElementById('rush-row');
   stRemainingValueEl = document.getElementById('st-remaining-value');
@@ -61,6 +63,7 @@ function cacheDomRefs() {
   startBtnEl = document.getElementById('start-btn');
   idleHintEl = document.getElementById('idle-hint');
   pauseOnEffectCheckboxEl = document.getElementById('pause-on-effect-checkbox');
+  todBtnEls = Array.from(document.querySelectorAll('.tod-btn'));
 }
 
 function populateSelects() {
@@ -71,6 +74,7 @@ function populateSelects() {
     (c) => `<option value="${c}" ${c === DEFAULT_ENZOKU_CONFIDENCE ? 'selected' : ''}>${c}%</option>`
   ).join('');
   renderSpeedButtons();
+  renderTodButtons();
 }
 
 function bindEvents() {
@@ -118,6 +122,16 @@ function bindEvents() {
   startBtnEl.addEventListener('click', () => {
     startGame();
   });
+
+  todBtnEls.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (game.started) return;
+      game.timeOfDay = btn.dataset.tod;
+      game.clockSeconds = TIME_OF_DAY_START_SECONDS[game.timeOfDay];
+      renderTodButtons();
+      render();
+    });
+  });
 }
 
 function addLog(text, type = '') {
@@ -135,6 +149,12 @@ function renderLog() {
 function renderSpeedButtons() {
   speedBtnEls.forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.speed === game.speed);
+  });
+}
+
+function renderTodButtons() {
+  todBtnEls.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tod === game.timeOfDay);
   });
 }
 
@@ -179,6 +199,8 @@ function render() {
 
   detailMoneyValueEl.textContent = `${Math.max(0, Math.round(game.money)).toLocaleString()}円`;
 
+  clockValueEl.textContent = formatClock(game.clockSeconds);
+
   totalSpinsValueEl.textContent = game.currentSpins.toLocaleString();
 
   rushRowEl.hidden = game.mode !== 'rush';
@@ -190,10 +212,6 @@ function render() {
   confidenceSelectEl.disabled = game.mode === 'rush';
 
   renderRateDisplay();
-}
-
-function renderElapsed() {
-  elapsedValueEl.textContent = formatElapsed(Date.now() - game.startTime);
 }
 
 function activeSpinRate() {
@@ -228,22 +246,16 @@ function updatePauseButton() {
 function pauseGame() {
   if (game.userPaused || game.paused || game.ended) return;
   game.userPaused = true;
-  game.pausedAt = Date.now();
   if (overlayEl.hidden && game.pendingTimeoutId) {
     clearTimeout(game.pendingTimeoutId);
     game.pendingTimeoutId = null;
   }
-  clearInterval(game.elapsedTimerId);
   updatePauseButton();
 }
 
 function resumeGame() {
   if (!game.userPaused) return;
-  game.startTime += Date.now() - game.pausedAt;
-  game.pausedAt = null;
   game.userPaused = false;
-  game.elapsedTimerId = setInterval(renderElapsed, 1000);
-  renderElapsed();
   updatePauseButton();
 
   if (game.effectResumeAction) {
@@ -265,8 +277,6 @@ function advanceAfterEffect(durationMs, next) {
   if (game.pauseOnEffect) {
     game.userPaused = true;
     game.effectResumeAction = next;
-    game.pausedAt = Date.now();
-    clearInterval(game.elapsedTimerId);
     updatePauseButton();
     return;
   }
@@ -289,6 +299,10 @@ function pauseTimeout(durationMs, callback) {
 
 function scheduleNextSpin() {
   if (game.paused || game.userPaused || game.ended) return;
+  if (game.clockSeconds >= CLOSING_TIME_SECONDS) {
+    closeShop();
+    return;
+  }
   const interval = SPEED_INTERVAL_MS[game.speed];
   game.pendingTimeoutId = setTimeout(runSpin, interval);
 }
@@ -354,6 +368,26 @@ function chargeLtAnnouncePopupHtml() {
   `;
 }
 
+// ---- 大当たり〜RUSH終了の累計時間加算 ----
+// 大当たり当選からRUSH終了までの一連の流れを通した累計獲得出玉に応じて
+// ゲーム内時計を進める。しきい値を新たに超えた分だけその都度加算し、
+// 一連の流れが終わったら resetBonusSequence() でリセットする。
+
+function addBonusBalls(balls) {
+  game.bonusSequenceBalls += balls;
+  const targetChunks = calcBonusTimeChunks(game.bonusSequenceBalls);
+  const newChunks = targetChunks - game.bonusMinutesChunksApplied;
+  if (newChunks > 0) {
+    game.clockSeconds += newChunks * 10 * 60;
+    game.bonusMinutesChunksApplied = targetChunks;
+  }
+}
+
+function resetBonusSequence() {
+  game.bonusSequenceBalls = 0;
+  game.bonusMinutesChunksApplied = 0;
+}
+
 // ---- 通常時フロー ----
 
 function runNormalSpinIdle() {
@@ -362,6 +396,7 @@ function runNormalSpinIdle() {
   lockRateControlsIfNeeded();
 
   const rate = activeSpinRate();
+  game.clockSeconds += spinTimeSeconds(rate);
   const costBalls = rollSpinCostBalls(rate, Math.random);
   const costYen = ballsToYen(costBalls);
   game.money -= costYen;
@@ -415,6 +450,7 @@ function awardZugarPayout() {
   game.money += ballsToYen(1400);
   game.hits.zugar++;
   game.currentSpins = 0;
+  addBonusBalls(1400);
   addLog('1500大当たり ＋1400球(5,600円)', 'win');
   showOverlay(payoutPopupHtml('1500大当たり', '+5,600円'));
   render();
@@ -438,6 +474,7 @@ function runZugarLtChallenge() {
     showOverlay(resultPopupHtml('RUSH突入ならず', 'lose'));
     advanceAfterEffect(EFFECT_DURATIONS_MS.ltChallenge, () => {
       hideOverlay();
+      resetBonusSequence();
       scheduleNextSpin();
     });
   });
@@ -447,6 +484,7 @@ function handleChargeFlow() {
   game.money += ballsToYen(280);
   game.hits.charge++;
   game.currentSpins = 0;
+  addBonusBalls(280);
   render();
   showOverlay(chargePopupHtml());
   addLog('チャージ ＋280球(1,120円)', 'charge');
@@ -454,6 +492,7 @@ function handleChargeFlow() {
   advanceAfterEffect(EFFECT_DURATIONS_MS.charge, () => {
     if (!ltWin) {
       hideOverlay();
+      resetBonusSequence();
       scheduleNextSpin();
       return;
     }
@@ -525,6 +564,7 @@ function runRushSpinIdle() {
   const balls = isBig ? 5600 : 2800;
   game.money += ballsToYen(balls);
   game.hits.rushHit++;
+  addBonusBalls(balls);
   render();
   addLog(`${isBig ? '6000個' : '3000個'}！ ＋${balls}球 (${game.rush.chainCount}連)`, 'rush');
   showOverlay(rushHitPopupHtml(isBig, game.rush.chainCount));
@@ -542,6 +582,7 @@ function finishRush() {
     hideOverlay();
     game.mode = 'normal';
     game.rush = null;
+    resetBonusSequence();
     render();
     scheduleNextSpin();
   });
@@ -596,7 +637,7 @@ function handleEndAfterZero() {
 
 // ---- 終了フロー ----
 
-function finalResultPopupHtml(result) {
+function finalResultPopupHtml(result, title) {
   const hiddenLine = game.hideRate
     ? `<div class="result-row">
          <span class="rr-label">回転効率(非表示モード)</span>
@@ -609,9 +650,10 @@ function finalResultPopupHtml(result) {
          }</span>
        </div>`
     : '';
+  const playDuration = game.clockSeconds - TIME_OF_DAY_START_SECONDS[game.timeOfDay];
   return `
     <div class="screen">
-      <div class="rush-result-title">結果</div>
+      <div class="rush-result-title">${title}</div>
       <div class="rush-result-box">
         <div class="result-row highlight">
           <span class="rr-label">最終所持金</span>
@@ -622,8 +664,12 @@ function finalResultPopupHtml(result) {
           <span class="rr-val">${result.profit >= 0 ? '+' : ''}${result.profit.toLocaleString()}円</span>
         </div>
         <div class="result-row">
+          <span class="rr-label">閉店時刻</span>
+          <span class="rr-val">${formatClock(game.clockSeconds)}</span>
+        </div>
+        <div class="result-row">
           <span class="rr-label">プレイ時間</span>
-          <span class="rr-val">${formatElapsed(Date.now() - game.startTime)}</span>
+          <span class="rr-val">${formatDuration(playDuration)}</span>
         </div>
         <div class="result-row">
           <span class="rr-label">総回転数</span>
@@ -649,18 +695,27 @@ function finalResultPopupHtml(result) {
   `;
 }
 
-function endGame() {
-  if (game.ended) return;
+function showFinalResult(title) {
   game.ended = true;
   game.paused = true;
-  clearInterval(game.elapsedTimerId);
   if (game.pendingTimeoutId) clearTimeout(game.pendingTimeoutId);
   setControlsDisabled(true);
   const result = calcFinalResult({ finalMoney: Math.round(game.money), atmRefillCount: game.atmRefillCount });
-  showOverlay(finalResultPopupHtml(result));
+  showOverlay(finalResultPopupHtml(result, title));
   document.getElementById('restart-btn').addEventListener('click', () => {
     location.reload();
   });
+}
+
+function endGame() {
+  if (game.ended) return;
+  showFinalResult('結果');
+}
+
+// ゲーム内時計が22:30に達した時点で、状態に関わらず強制的に閉店する
+function closeShop() {
+  if (game.ended) return;
+  showFinalResult('閉店');
 }
 
 // ---- 答えを見る ----
@@ -697,13 +752,11 @@ function initGame() {
 function startGame() {
   if (game.started) return;
   game.started = true;
+  todBtnEls.forEach((btn) => { btn.disabled = true; });
   startBtnEl.hidden = true;
   idleHintEl.hidden = false;
   pauseBtnEl.disabled = false;
   endBtnEl.disabled = false;
-  game.startTime = Date.now();
-  game.elapsedTimerId = setInterval(renderElapsed, 1000);
-  renderElapsed();
   scheduleNextSpin();
 }
 

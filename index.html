@@ -19,8 +19,8 @@
           <span class="money-unit">円</span>
         </div>
         <div class="time-block">
-          <span class="time-label">経過</span>
-          <span class="time-value" id="elapsed-value">0秒</span>
+          <span class="time-label">時刻</span>
+          <span class="time-value" id="clock-value">09:00</span>
         </div>
         <div class="spins-block">
           <span class="spins-label">累計</span>
@@ -43,6 +43,11 @@
     </div>
 
     <div id="main-screen">
+      <div class="tod-btns" id="tod-btns">
+        <button type="button" class="tod-btn active" data-tod="morning">朝</button>
+        <button type="button" class="tod-btn" data-tod="noon">昼</button>
+        <button type="button" class="tod-btn" data-tod="night">夜</button>
+      </div>
       <button type="button" class="btn-start" id="start-btn">スタート</button>
       <div class="idle-hint" id="idle-hint" hidden>回転が自動で進行しています…</div>
 

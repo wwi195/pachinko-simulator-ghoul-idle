@@ -151,6 +151,8 @@ body {
   position: relative;
   flex: 1;
   display: flex;
+  flex-direction: column;
+  gap: 18px;
   align-items: center;
   justify-content: center;
   padding: 20px 20px;
@@ -573,6 +575,25 @@ body {
   background: #111;
   border-top: 1px solid #1e1e1e;
 }
+
+.tod-btns { display: flex; gap: 8px; width: 100%; max-width: 260px; }
+.tod-btn {
+  flex: 1;
+  padding: 8px 0;
+  border-radius: 10px;
+  background: #1a1a1a;
+  border: 1px solid #444;
+  font-size: 13px;
+  font-weight: bold;
+  color: #ccc;
+  cursor: pointer;
+}
+.tod-btn.active {
+  background: linear-gradient(135deg, #c9a227, #7a5c00);
+  border-color: #f0e090;
+  color: #fff;
+}
+.tod-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .speed-btns { display: flex; gap: 8px; }
 .speed-btn {
