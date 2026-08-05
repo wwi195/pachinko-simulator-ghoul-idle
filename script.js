@@ -8,6 +8,8 @@ const game = {
   currentSpins: 0,   // ボーナス間（チャージ含む）の回転数。ヘッダー表示に使用し、大当たり発生でリセット
   timeOfDay: DEFAULT_TIME_OF_DAY,
   clockSeconds: TIME_OF_DAY_START_SECONDS[DEFAULT_TIME_OF_DAY], // ゲーム内時計(真夜中からの秒数)
+  dayNumber: 1,
+  totalPlayedSeconds: 0, // 実際にプレイした分だけの累計(閉店→翌朝のジャンプ分は含まない)
   bonusSequenceBalls: 0,        // 大当たり〜RUSH終了の一連の流れの累計獲得出玉(実数、時間加算の計算用)
   bonusMinutesChunksApplied: 0, // ↑に対してすでに加算済みの10分チャンク数
   bonusSequenceDisplayBalls: 0, // 同じ一連の流れの累計出玉(表示用、各演出と同じ呼称の数字を積算)
@@ -238,9 +240,8 @@ function render() {
   detailMoneyValueEl.textContent = `${Math.max(0, Math.round(game.money)).toLocaleString()}円`;
   detailBallsValueEl.textContent = `${Math.max(0, Math.round(game.balls)).toLocaleString()}球`;
 
-  const duration = game.clockSeconds - TIME_OF_DAY_START_SECONDS[game.timeOfDay];
-  detailDurationValueEl.textContent = formatDuration(duration);
-  const hourly = Math.round(calcHourlyRate(calcTrueProfit(), duration));
+  detailDurationValueEl.textContent = formatDuration(game.totalPlayedSeconds);
+  const hourly = Math.round(calcHourlyRate(calcTrueProfit(), game.totalPlayedSeconds));
   detailHourlyValueEl.textContent = `${hourly >= 0 ? '+' : ''}${hourly.toLocaleString()}円`;
 
   detailLifetimeSpinsValueEl.textContent = `${game.lifetimeSpins.toLocaleString()}回`;
@@ -251,7 +252,7 @@ function render() {
   detailRushHitCountValueEl.textContent = `${game.hits.rushHit}回`;
   detailMaxChainValueEl.textContent = `${game.maxChainCount}連`;
 
-  clockValueEl.textContent = formatClock(game.clockSeconds);
+  clockValueEl.textContent = `${game.dayNumber}日目 ${formatClock(game.clockSeconds)}`;
 
   totalSpinsValueEl.textContent = game.currentSpins.toLocaleString();
 
@@ -396,6 +397,7 @@ function triggerToiletBreak() {
   setControlsDisabled(true);
   game.pendingTimeoutId = setTimeout(() => {
     game.clockSeconds += TOILET_BREAK_GAME_SECONDS;
+    game.totalPlayedSeconds += TOILET_BREAK_GAME_SECONDS;
     game.paused = false;
     setControlsDisabled(false);
     hideOverlay();
@@ -481,7 +483,9 @@ function addBonusBalls(balls) {
   const targetChunks = calcBonusTimeChunks(game.bonusSequenceBalls);
   const newChunks = targetChunks - game.bonusMinutesChunksApplied;
   if (newChunks > 0) {
-    game.clockSeconds += newChunks * 10 * 60;
+    const addedSeconds = newChunks * 10 * 60;
+    game.clockSeconds += addedSeconds;
+    game.totalPlayedSeconds += addedSeconds;
     game.bonusMinutesChunksApplied = targetChunks;
   }
 }
@@ -517,6 +521,7 @@ function runNormalSpinIdle() {
   game.currentSpins++;
   lockRateControlsIfNeeded();
   game.clockSeconds += spinTimeSeconds(rate);
+  game.totalPlayedSeconds += spinTimeSeconds(rate);
   render();
 
   const result = spinNormal(game.confidence);
@@ -745,6 +750,7 @@ function handleContinueAfterZero() {
     game.money += ATM_REFILL_YEN;
     game.atmRefillCount++;
     game.clockSeconds += ATM_TIME_ADD_SECONDS;
+    game.totalPlayedSeconds += ATM_TIME_ADD_SECONDS;
     addLog(`ATM補充 ＋${ATM_REFILL_YEN.toLocaleString()}円`, 'add');
     game.paused = false;
     setControlsDisabled(false);
@@ -773,10 +779,14 @@ function finalResultPopupHtml(result, title) {
          }</span>
        </div>`
     : '';
-  const playDuration = game.clockSeconds - TIME_OF_DAY_START_SECONDS[game.timeOfDay];
+  const canContinueNextDay = title === '閉店';
+  const actionButtons = canContinueNextDay
+    ? `<button type="button" class="btn-action" id="continue-day-btn">翌日も続ける</button>
+       <button type="button" class="btn-sub" id="restart-btn">最初に戻る</button>`
+    : `<button type="button" class="btn-action" id="restart-btn">最初に戻る</button>`;
   return `
     <div class="screen">
-      <div class="rush-result-title">${title}</div>
+      <div class="rush-result-title">${game.dayNumber}日目 ${title}</div>
       <div class="rush-result-box">
         <div class="result-row">
           <span class="rr-label">最終所持金</span>
@@ -796,7 +806,7 @@ function finalResultPopupHtml(result, title) {
         </div>
         <div class="result-row">
           <span class="rr-label">プレイ時間</span>
-          <span class="rr-val">${formatDuration(playDuration)}</span>
+          <span class="rr-val">${formatDuration(game.totalPlayedSeconds)}</span>
         </div>
         <div class="result-row">
           <span class="rr-label">総回転数</span>
@@ -817,7 +827,7 @@ function finalResultPopupHtml(result, title) {
         </div>
         ${hiddenLine}
       </div>
-      <button type="button" class="btn-action" id="restart-btn">最初に戻る</button>
+      ${actionButtons}
     </div>
   `;
 }
@@ -833,6 +843,12 @@ function showFinalResult(title) {
   document.getElementById('restart-btn').addEventListener('click', () => {
     location.reload();
   });
+  const continueDayBtn = document.getElementById('continue-day-btn');
+  if (continueDayBtn) {
+    continueDayBtn.addEventListener('click', () => {
+      continueNextDay();
+    });
+  }
 }
 
 function endGame() {
@@ -840,10 +856,37 @@ function endGame() {
   showFinalResult('結果');
 }
 
-// ゲーム内時計が22:30に達した時点で、状態に関わらず強制的に閉店する
+// ゲーム内時計が22:30に達した時点で、状態に関わらず強制的に閉店する。
+// 「演出発生時に一時停止する」がOFFの場合は結果画面を出さずそのまま翌日へ続け、
+// ONの場合は結果画面を出して手動で「翌日も続ける」/「最初に戻る」を選ばせる。
 function closeShop() {
   if (game.ended) return;
+  if (!game.pauseOnEffect) {
+    continueNextDay();
+    return;
+  }
   showFinalResult('閉店');
+}
+
+// 持ち球を所持金に精算し、翌朝の開店時刻からプレイを続ける。
+// 通算成績(累計回転数・大当たり回数など)はリセットしない。
+function continueNextDay() {
+  game.money += ballsToYen(game.balls);
+  game.balls = 0;
+  game.dayNumber++;
+  game.timeOfDay = 'morning';
+  game.clockSeconds = TIME_OF_DAY_START_SECONDS.morning;
+  game.toiletBreakDone = false;
+  game.mode = 'normal';
+  game.rush = null;
+  resetBonusSequence();
+  game.ended = false;
+  game.paused = false;
+  addLog(`${game.dayNumber}日目 開始（${formatClock(game.clockSeconds)}〜）`, 'add');
+  setControlsDisabled(false);
+  hideOverlay();
+  render();
+  scheduleNextSpin();
 }
 
 // ---- 答えを見る ----
