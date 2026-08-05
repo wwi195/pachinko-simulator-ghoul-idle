@@ -739,8 +739,16 @@ function showZeroMoneyPopup() {
   game.paused = true;
   pauseBtnEl.disabled = true;
   showOverlay(zeroMoneyPopupHtml());
-  document.getElementById('continue-btn').addEventListener('click', handleContinueAfterZero);
-  document.getElementById('end-from-zero-btn').addEventListener('click', handleEndAfterZero);
+  document.getElementById('continue-btn').addEventListener('click', () => {
+    if (game.pendingTimeoutId) clearTimeout(game.pendingTimeoutId);
+    handleContinueAfterZero();
+  });
+  document.getElementById('end-from-zero-btn').addEventListener('click', () => {
+    if (game.pendingTimeoutId) clearTimeout(game.pendingTimeoutId);
+    handleEndAfterZero();
+  });
+  // 3秒操作がなければ、自動的に「継続する」(ATMへ向かう)方向へ進める
+  game.pendingTimeoutId = setTimeout(handleContinueAfterZero, 3000);
 }
 
 function handleContinueAfterZero() {
