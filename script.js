@@ -268,7 +268,8 @@ function render() {
   rushBallsRowEl.hidden = game.mode !== 'rush';
   if (game.mode === 'rush' && game.rush) {
     stRemainingValueEl.textContent = game.rush.stRemaining;
-    chainCountValueEl.textContent = game.rush.chainCount;
+    chainCountValueEl.textContent = displayChainCount(game.rush.chainCount);
+    rushBallsChainValueEl.textContent = displayChainCount(game.rush.chainCount);
     rushBallsValueEl.textContent = game.bonusSequenceDisplayBalls.toLocaleString();
   }
 
@@ -637,6 +638,7 @@ function enterRush() {
   game.mode = 'rush';
   game.rush = createRushState();
   game.rushEntryCount++;
+  game.maxChainCount = Math.max(game.maxChainCount, displayChainCount(game.rush.chainCount));
   render();
 }
 
@@ -694,14 +696,15 @@ function runRushSpinIdle() {
 
   const isBig = outcome === 'hit_big';
   const balls = isBig ? 5600 : 2800;
+  const chainForDisplay = displayChainCount(game.rush.chainCount);
   game.balls += balls;
   game.hits.rushHit++;
   addBonusBalls(balls);
   addBonusDisplayBalls(isBig ? 6000 : 3000);
-  game.maxChainCount = Math.max(game.maxChainCount, game.rush.chainCount);
+  game.maxChainCount = Math.max(game.maxChainCount, chainForDisplay);
   render();
-  addLog(`${isBig ? '6000個' : '3000個'}！ ＋${balls}球 (${game.rush.chainCount}連)`, 'rush');
-  showOverlay(rushHitPopupHtml(isBig, game.rush.chainCount));
+  addLog(`${isBig ? '6000個' : '3000個'}！ ＋${balls}球 (${chainForDisplay}連)`, 'rush');
+  showOverlay(rushHitPopupHtml(isBig, chainForDisplay));
   advanceAfterEffect(EFFECT_DURATIONS_MS.rushHit, () => {
     hideOverlay();
     scheduleNextSpin();
@@ -709,7 +712,7 @@ function runRushSpinIdle() {
 }
 
 function finishRush() {
-  const finalChain = game.rush.chainCount;
+  const finalChain = displayChainCount(game.rush.chainCount);
   const totalBalls = game.bonusSequenceDisplayBalls;
   addLog(`RUSH終了（${finalChain}連）`, 'rush');
   showOverlay(rushResultPopupHtml(finalChain, totalBalls));
