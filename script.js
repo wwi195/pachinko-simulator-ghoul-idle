@@ -45,7 +45,7 @@ let moneyValueEl, clockValueEl, totalSpinsValueEl, rushRowEl,
     revealAnswerButtonsEl, revealAnswerResultEl, confidenceSelectEl,
     endBtnEl, overlayEl, overlayBoxEl, logListEl, startBtnEl, idleHintEl,
     pauseOnEffectCheckboxEl, detailMoneyValueEl, todBtnEls,
-    rushBallsRowEl, rushBallsValueEl, statsDetailEl, logAreaEl,
+    rushBallsRowEl, rushBallsValueEl, rushBallsChainValueEl, statsDetailEl, logAreaEl,
     detailBallsValueEl, detailDurationValueEl, detailHourlyValueEl,
     statsDetailToggleEl, statsDetailExtraEl, detailLifetimeSpinsValueEl,
     detailTotalHitsValueEl, detailChargeCountValueEl, detailZugarCountValueEl,
@@ -78,6 +78,7 @@ function cacheDomRefs() {
   todBtnEls = Array.from(document.querySelectorAll('.tod-btn'));
   rushBallsRowEl = document.getElementById('rush-balls-row');
   rushBallsValueEl = document.getElementById('rush-balls-value');
+  rushBallsChainValueEl = document.getElementById('rush-balls-chain-value');
   statsDetailEl = document.getElementById('stats-detail');
   logAreaEl = document.getElementById('log-area');
   detailBallsValueEl = document.getElementById('detail-balls-value');
@@ -92,6 +93,13 @@ function cacheDomRefs() {
   detailRushEntryCountValueEl = document.getElementById('detail-rush-entry-count-value');
   detailRushHitCountValueEl = document.getElementById('detail-rush-hit-count-value');
   detailMaxChainValueEl = document.getElementById('detail-max-chain-value');
+}
+
+// logic.js の内部カウンタは0始まり(RUSH突入時点で0、ST中の当たりごとに+1)。
+// 「初当たり＝1連目」として画面に見せるため、表示箇所ではこのヘルパー経由の値を使う。
+// logic.js自体はpachinko-simulator-ghoulからの無改造移植のため変更しない。
+function displayChainCount(rawChainCount) {
+  return rawChainCount + 1;
 }
 
 function populateSelects() {
