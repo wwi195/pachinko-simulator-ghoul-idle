@@ -499,6 +499,29 @@ body {
 .rush-balls-value { font-size: 30px; font-weight: bold; color: #ffcc44; text-shadow: 0 0 12px rgba(255,153,0,0.6); }
 .rush-balls-unit  { font-size: 12px; color: #ff9900; }
 
+.rush-lucky-trigger-title {
+  font-size: 20px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  background: linear-gradient(90deg, #ff3b3b, #ff9d3b, #ffe93b, #3bff6a, #3bcfff, #6a3bff, #ff3bcf, #ff3b3b);
+  background-size: 400% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: rush-rainbow 3s linear infinite;
+}
+
+.rush-chain-inline {
+  font-size: 13px;
+  font-weight: bold;
+  color: #ffcc44;
+}
+.rush-chain-inline span {
+  font-size: 20px;
+  color: #ff9900;
+  margin-right: 2px;
+}
+
 /* ========== ログ ========== */
 #log-area {
   background: #0a0a0a;
